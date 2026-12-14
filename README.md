@@ -9,7 +9,8 @@ Strength is how strongly the indicators agree. It is not a promised win rate. Te
 Every push to `main` builds the apps automatically (Actions tab, about 5–10 minutes). When it finishes, open **Releases → latest**:
 
 - **Android:** `Pulse-Signals.apk`. Open it on your phone and allow "Install unknown apps" for your browser when asked.
-- **Windows:** `Pulse-Signals.exe`. Portable, nothing to install. If SmartScreen warns you, choose "More info → Run anyway" (the app isn't code-signed).
+- **Windows (recommended):** `Pulse-Signals-Setup.exe`. Installs Pulse and **updates itself** in the background — it shows "Update ready — Restart now", or installs when you close the app.
+- **Windows (portable):** `Pulse-Signals.exe`. Nothing to install, but no auto-update (it shows a download notice instead). If SmartScreen warns you about either file, choose "More info → Run anyway" (the app isn't code-signed).
 - **Web app (any PC or phone):** `https://hackerbones.github.io/pulse-signals/`. In Chrome, choose "Install app" (PC) or "Add to Home screen" (phone).
   If the web job fails the first time: Settings → Pages → Source → **GitHub Actions**, then re-run the workflow.
 

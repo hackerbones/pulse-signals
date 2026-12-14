@@ -4,6 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const POClient = require('./po-client');
+let autoUpdater = null;
+try { ({ autoUpdater } = require('electron-updater')); } catch (e) { /* updater not bundled */ }
 
 let win = null;
 let poWin = null;
@@ -141,6 +143,27 @@ ipcMain.handle('tg:send', (_e, text) => {
 });
 ipcMain.handle('tg:forget', () => { tg = null; fs.rmSync(tgFile(), { force: true }); });
 
+// ---- automatic updates (installed version only; the portable .exe can't replace itself)
+const isPortable = () => !!process.env.PORTABLE_EXECUTABLE_DIR;
+const canAutoUpdate = () => !!autoUpdater && app.isPackaged && !isPortable();
+let updState = { state: 'idle' };
+function updSend(s) { updState = s; send('upd:status', s); }
+function setupUpdates() {
+  if (!canAutoUpdate()) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.disableDifferentialDownload = true;   // the download URL always points at the newest release
+  autoUpdater.on('update-available', i => updSend({ state: 'downloading', version: i.version, percent: 0 }));
+  autoUpdater.on('download-progress', p => updSend({ state: 'downloading', version: updState.version, percent: Math.round(p.percent || 0) }));
+  autoUpdater.on('update-downloaded', i => updSend({ state: 'ready', version: i.version }));
+  autoUpdater.on('error', e => updSend({ state: 'error', error: String((e && e.message) || e).slice(0, 200) }));
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000);
+  setInterval(check, 4 * 3600e3);
+}
+ipcMain.handle('upd:info', () => ({ version: app.getVersion(), canAuto: canAutoUpdate(), portable: isPortable(), state: updState }));
+ipcMain.handle('upd:install', () => { if (canAutoUpdate() && updState.state === 'ready') autoUpdater.quitAndInstall(false, true); });
+
 // ---- window size: mini (small, on top), normal, maximised
 ipcMain.handle('win:mode', (_e, mode) => {
   if (!win || win.isDestroyed()) return;
@@ -208,5 +231,5 @@ function createWindow() {
 }
 
 app.setAppUserModelId('com.hackerbones.pulse');
-app.whenReady().then(() => { createWindow(); startBridge(); });
+app.whenReady().then(() => { createWindow(); startBridge(); setupUpdates(); });
 app.on('window-all-closed', () => { po.stop(); app.quit(); });

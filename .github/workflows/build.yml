@@ -71,7 +71,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/Pulse-Signals.exe
+          path: |
+            dist/Pulse-Signals.exe
+            dist/Pulse-Signals-Setup.exe
+            dist/latest.yml
 
   release:
     name: Publish downloads
@@ -98,7 +101,7 @@ jobs:
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           gh release create latest out/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Pulse Signals - latest build" \
-            --notes "Android: download Pulse-Signals.apk on your phone and install it. Windows: download Pulse-Signals.exe and run it (no install needed). Brave/Chrome: unzip Pulse-Extension.zip and load the folder at brave://extensions (Developer mode → Load unpacked)."
+            --notes "Android: download Pulse-Signals.apk on your phone and install it. Windows: Pulse-Signals-Setup.exe installs the app and keeps it updated automatically; Pulse-Signals.exe is the portable version (no install, no auto-update). Brave/Chrome: unzip Pulse-Extension.zip and load the folder at brave://extensions (Developer mode → Load unpacked)."
 
   web:
     name: Web app (GitHub Pages)
