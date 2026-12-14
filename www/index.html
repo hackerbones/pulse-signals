@@ -127,21 +127,36 @@ header h1{margin:0;font-size:30px;line-height:1.05}
 <style>
 .qbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .qbar select{flex:1 1 170px}
+.pick{position:relative;flex:1 1 200px}
+#pickBtn{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;font-weight:600}
+#pickBtn span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pickPanel{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:min(440px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px}
+.tabs button{flex:none;min-height:32px;font-size:13px;padding:0 9px}
+.tabs button.sel{background:var(--ink);color:var(--bg)}
+#pickQ{width:100%;margin:4px 0 6px}
+#pickList{max-height:min(340px,55vh);overflow:auto;display:grid}
+#pickList button{display:flex;justify-content:space-between;gap:10px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:38px;text-align:left;font-weight:400;padding:0 6px}
+#pickList button:hover,#pickList button:focus-visible{background:#0f3b4e}
+#pickList button.cur{color:var(--up);font-weight:600}
+#pickList .tag{font-size:11px;color:var(--wait);margin-left:6px}
+#pickList .pay{font-weight:600;white-space:nowrap}#pickList .pay.lo{color:var(--down)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{min-width:52px;padding:0 10px}
 .chips button.sel{background:var(--ink);color:var(--bg)}
 </style>
 <section class="panel">
   <div class="qbar">
-    <select id="asset" aria-label="Asset">
-      <option value="btcusdt">Bitcoin (BTC)</option>
-      <option value="ethusdt">Ethereum (ETH)</option>
-      <option value="solusdt">Solana (SOL)</option>
-      <option value="bnbusdt">BNB</option>
-      <option value="xrpusdt">XRP</option>
-      <option value="dogeusdt">Dogecoin (DOGE)</option>
-      <option value="ltcusdt">Litecoin (LTC)</option>
-    </select>
+    <div class="pick" id="pick">
+      <button id="pickBtn" type="button" aria-haspopup="listbox" aria-expanded="false"><span id="pickLbl">Bitcoin (BTC)</span><span aria-hidden="true">▾</span></button>
+      <div id="pickPanel" hidden>
+        <div class="tabs" id="pickTabs"></div>
+        <input id="pickQ" type="search" placeholder="Search pairs, e.g. eur, gold, apple" autocomplete="off" spellcheck="false">
+        <label class="small" style="display:flex;align-items:center;gap:6px;margin:0 0 6px"><input type="checkbox" id="pickNoOtc"> Hide OTC</label>
+        <div id="pickList" role="listbox"></div>
+      </div>
+      <select id="asset" aria-label="Asset" hidden></select>
+    </div>
     <div class="chips" id="chips" aria-label="Expiry"></div>
   </div>
   <div id="best"></div>
@@ -250,13 +265,17 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label>Timezone (UTC offset)<select id="tz"></select></label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="compactChk"> Compact layout</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoThr"> Auto signal strength (recommended)</label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="provenChk"> Proven-only signals</label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="followChk"> Switch to the pair of my latest Pocket Option trade</label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="confirmChk"> Must agree with the longer trend</label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="condChk"> Skip flat or spiky markets</label>
   </div>
   <div class="row"><button id="resetLearn">Reset learning</button><span class="small mute" style="align-self:center">Forgets what the app has learned and starts again from the original weights.</span></div>
   <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.4</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.5</p>
 </main>
 
 <script>
@@ -290,11 +309,14 @@ function analyze(tr,now,H){
   const ze=Math.log(ef/es)/(sig*Math.sqrt(L));
   const R=rsi(c,14);
   let score=0.35*Math.tanh(zv/1.5)+0.30*ofi+0.20*Math.tanh(ze)+0.15*Math.tanh(za/1.5);
+  const zL=Math.log(p/c[0])/(sig*Math.sqrt(N));
+  const rr=r.slice(-L),mr=rr.reduce((a,b)=>a+b,0)/rr.length,volR=Math.sqrt(rr.reduce((a,b)=>a+(b-mr)**2,0)/rr.length)/sig;
+  const cond=(sd===0||volR<0.25)?'flat':(Math.abs(zv)>3.5||volR>3)?'spike':null;
   const notes=[];
   if((R>85&&score>0)||(R<15&&score<0)){score*=0.5;notes.push('Over-stretched (RSI '+R.toFixed(0)+') — strength halved')}
   if(tps<0.5){score*=0.6;notes.push('Thin trading — strength reduced')}
   const lean=x=>x>0.15?1:x<-0.15?-1:0;
-  return{ready:true,f:[Math.tanh(zv/1.5),ofi,Math.tanh(ze),Math.tanh(za/1.5),(R-50)/50],thin:tps<0.5,dir:score>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(score))*100),score,p,vel,acc,zv,za,ofi,ze,rsi:R,tps,L,notes,
+  return{ready:true,zL,N,cond,f:[Math.tanh(zv/1.5),ofi,Math.tanh(ze),Math.tanh(za/1.5),(R-50)/50],thin:tps<0.5,dir:score>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(score))*100),score,p,vel,acc,zv,za,ofi,ze,rsi:R,tps,L,notes,
     reasons:[
       {k:'Velocity ('+L+'s)',v:(zv>=0?'+':'')+zv.toFixed(2)+'σ',l:lean(Math.tanh(zv/1.5))},
       {k:'Order flow',v:(ofi*100).toFixed(0)+'% '+(ofi>=0?'buyers':'sellers'),l:lean(ofi)},
@@ -311,7 +333,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -348,7 +370,7 @@ let shadows=[],lastShadow=0,AT={t:55,state:'learning',n:0};
 const thrNow=()=>S.autoThr?AT.t:S.thr;
 function wilsonLow(w,n,z){if(!n)return 0;const p=w/n,z2=z*z;return(p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/(1+z2/n)}
 function computeAT(){
-  const mt=useLearned()?'L':'F';const all=(stats.sh||[]).filter(x=>x.H===S.H&&(x.m||'F')===mt);
+  const mt=useLearned()?'L':'F';const all=(stats.sh||[]).filter(x=>x.H===S.H&&(x.m||'F')===mt&&((!S.confirm&&!S.cond)||x.g!==0));
   const mine=all.filter(x=>x.a===curAsset());
   const data=mine.length>=40?mine:all;
   const be=1/(1+S.payout/100);
@@ -406,10 +428,59 @@ function renderBrain(){
 }
 window.__pulseTest={learn:(f,y)=>learn(f,y,S.H),useLearned,renderBrain,computeAT};
 $('resetLearn').addEventListener('click',()=>{stats.models={};stats.sh=[];store.set('stats',stats);computeAT();renderBrain()});
+// ---- filters that hold back weak signals
+function gateOf(a){
+  if(!a.ready)return null;
+  if(S.cond&&a.cond==='flat')return 'market is too flat to move';
+  if(S.cond&&a.cond==='spike')return 'sudden spike — waiting for it to settle';
+  if(S.confirm&&((a.dir==='up'&&a.zL<-0.5)||(a.dir==='down'&&a.zL>0.5)))return 'it goes against the '+Math.round(a.N/60)+'-minute trend';
+  return null;
+}
+function provenOK(){
+  if(!S.proven)return{ok:true};
+  if(S.autoThr)return AT.state==='edge'?{ok:true}:{ok:false,msg:AT.state==='noedge'?'no strength level is beating break-even here yet':'still collecting practice results for this pair ('+AT.n+' so far)'};
+  const be=1/(1+S.payout/100),d=(stats.sh||[]).filter(x=>x.H===S.H&&x.s>=S.thr&&x.g!==0),w=d.reduce((k,x)=>k+x.r,0);
+  return d.length>=20&&wilsonLow(w,d.length,1)>be?{ok:true}:{ok:false,msg:'strength '+S.thr+' is not proven to beat break-even yet ('+d.length+' practice results)'};
+}
+function decide(a){
+  const thr=thrNow();
+  if(!a.ready)return{go:false,msg:a.why};
+  if(a.strength<thr)return{go:false,msg:null};
+  const g=gateOf(a);if(g)return{go:false,msg:'Strong reading ('+a.strength+') skipped: '+g+'.'};
+  const pr=provenOK();if(!pr.ok)return{go:false,msg:'Proven-only: '+pr.msg+'. Keep watching.'};
+  return{go:true};
+}
+[['followChk','follow'],['provenChk','proven'],['confirmChk','confirm'],['condChk','cond']].forEach(([id,k])=>{$(id).checked=!!S[k];$(id).addEventListener('change',e=>{S[k]=e.target.checked;saveS();computeAT()})});
+// ---- pair picker: categories + search
+const CATS=[['all','All'],['fx','Currencies'],['crypto','Crypto'],['cmd','Commodities'],['stk','Stocks'],['idx','Indices']];
+let pickCat='all';
+function catOf(x){const t=String(x.type||'').toLowerCase(),a=String(x.asset);
+  if(/crypto/.test(t)||/usdt$/.test(a))return'crypto';if(/curr|forex|fx/.test(t))return'fx';if(/commod/.test(t))return'cmd';if(/stock|share/.test(t)||/^#/.test(a))return'stk';if(/ind/.test(t))return'idx';
+  return/^[A-Z]{6}(_otc)?$/i.test(a)?'fx':'other'}
+function pickItems(){return S.src==='po'?(poAssets.length?poAssets:PO_PRESET.map(a=>({asset:a,label:dispName(a),payout:null,otc:/_otc$/i.test(a),type:'currency'}))):BIN.map(([v,l])=>({asset:v,label:l,payout:null,otc:false,type:'cryptocurrency'}))}
+const norm=s=>String(s).toLowerCase().replace(/[\s\/_#.\-]/g,'');
+function renderPickBtn(){const it=pickItems().find(x=>x.asset===curAsset());$('pickLbl').textContent=(it?it.label+(it.otc&&!/otc/i.test(it.label)?' OTC':''):dispName(curAsset()))+(it&&it.payout?' · '+it.payout+'%':'')}
+function renderPick(){
+  const items=pickItems(),q=norm($('pickQ').value),cnt={};
+  for(const x of items){const c=catOf(x);cnt[c]=(cnt[c]||0)+1}
+  $('pickTabs').innerHTML=CATS.filter(([k])=>k==='all'||cnt[k]).map(([k,l])=>`<button type="button" data-c="${k}" class="${k===pickCat?'sel':''}">${l} <span class="mute">${k==='all'?items.length:cnt[k]}</span></button>`).join('');
+  const list=items.filter(x=>(pickCat==='all'||catOf(x)===pickCat)&&!(S.noOtc&&x.otc)&&(!q||norm(x.label+' '+x.asset).includes(q)))
+    .sort((a,b)=>((b.payout||0)-(a.payout||0))||(a.otc-b.otc)||a.label.localeCompare(b.label));
+  $('pickList').innerHTML=list.slice(0,200).map(x=>`<button type="button" role="option" data-a="${esc(x.asset)}" class="${x.asset===curAsset()?'cur':''}"><span>${esc(x.label)}${x.otc&&!/otc/i.test(x.label)?'<span class="tag">OTC</span>':''}</span><span class="pay ${x.payout&&x.payout<70?'lo':''}">${x.payout?esc(x.payout)+'%':''}</span></button>`).join('')||'<div class="small mute" style="padding:8px">No pairs match.</div>';
+}
+function openPick(on){$('pickPanel').hidden=!on;$('pickBtn').setAttribute('aria-expanded',on?'true':'false');if(on){$('pickNoOtc').checked=!!S.noOtc;renderPick();setTimeout(()=>$('pickQ').focus(),0)}}
+$('pickBtn').addEventListener('click',()=>openPick($('pickPanel').hidden));
+$('pickTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;pickCat=b.dataset.c;renderPick()});
+$('pickQ').addEventListener('input',renderPick);
+$('pickNoOtc').addEventListener('change',e=>{S.noOtc=e.target.checked;saveS();renderPick()});
+$('pickList').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;
+  if(S.src==='po')S.poAsset=b.dataset.a;else S.asset=b.dataset.a;saveS();openPick(false);$('pickQ').value='';renderAssets();startFeed()});
+document.addEventListener('click',e=>{if(!$('pickPanel').hidden&&!e.composedPath().includes($('pick')))openPick(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pickPanel').hidden){openPick(false);$('pickBtn').focus()}});
 function runShadows(a,now){
   // one new practice call every half-expiry (at least 5s), scored exactly like a real signal
   if(a&&a.ready&&now-lastShadow>=Math.max(5,S.H/2)*1000&&shadows.length<4){
-    lastShadow=now;const te=now+S.delay*1000;shadows.push({s:a.strength,dir:a.dir,H:S.H,a:curAsset(),m:a.m,f:a.f,te,tx:te+S.H*1000,entry:null});
+    lastShadow=now;const te=now+S.delay*1000;shadows.push({s:a.strength,dir:a.dir,H:S.H,a:curAsset(),m:a.m,f:a.f,g:gateOf(a)?0:1,te,tx:te+S.H*1000,entry:null});
   }
   for(const x of shadows){
     if(x.entry==null&&now>=x.te)x.entry=priceAt(trades,x.te);
@@ -418,7 +489,7 @@ function runShadows(a,now){
       if(lastT<x.tx-3000)continue;
       const ex=priceAt(trades,x.tx);if(ex===x.entry)continue;
       const r=resolve(x.dir,x.entry,ex);learn(x.f,ex>x.entry?1:0,x.H);
-      stats.sh=stats.sh||[];stats.sh.push({s:x.s,H:x.H,a:x.a,m:x.m,r:r==='win'?1:0});if(stats.sh.length>1500)stats.sh.splice(0,stats.sh.length-1500);
+      stats.sh=stats.sh||[];stats.sh.push({s:x.s,H:x.H,a:x.a,m:x.m,g:x.g,r:r==='win'?1:0});if(stats.sh.length>1500)stats.sh.splice(0,stats.sh.length-1500);
       store.set('stats',stats);computeAT();renderBrain();
     }
   }
@@ -438,7 +509,7 @@ function renderAssets(){
     const cur=list.find(x=>x.asset===S.poAsset);digits=cur&&Number.isInteger(cur.digits)?cur.digits:null;
     if(cur&&cur.payout>=10&&cur.payout<=100&&cur.payout!==S.payout){S.payout=cur.payout;$('payout').value=S.payout;saveS();renderStats();renderBank()}
   }else{$('asset').innerHTML=BIN.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('asset').value=S.asset;digits=null}
-  renderBest();
+  renderBest();renderPickBtn();if(!$('pickPanel').hidden)renderPick();
   $('golab').textContent=S.src==='po'?'Tick flow (up vs down ticks, estimated)':'Order flow (buyers vs sellers)';
 }
 function renderBest(){
@@ -510,7 +581,10 @@ function onDeals(d){
       else{if(x.close!=null)o.close=x.close;if(x.closeT)o.closeT=x.closeT;if(x.open)o.open=x.open}
       finishDeal(o,'server');continue;
     }
-    if(!o){o=Object.assign({},x,{state:'open'});deals.set(x.id,o);linkSignal(o);if(o.openT&&o.openT>appStart-5000)beep(o.dir==='up')}
+    if(!o){o=Object.assign({},x,{state:'open'});deals.set(x.id,o);linkSignal(o);
+      if(o.openT&&o.openT>appStart-5000){beep(o.dir==='up');
+        // you opened a trade on another pair: follow it, so its live status and signals are for that pair
+        if(S.follow&&S.src==='po'&&o.asset!==S.poAsset&&!pending){S.poAsset=o.asset;saveS();renderAssets();startFeed();poNote('Switched to '+dispName(o.asset)+' — you opened a trade there.')}}}
     else if(o.state==='open'&&x.closeT)o.closeT=x.closeT;
   }
   renderDeals();
@@ -578,7 +652,7 @@ let wl=null;
 async function keepAwake(on){try{if(on&&!wl&&navigator.wakeLock&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}else if(!on&&wl){await wl.release();wl=null}}catch(e){}}
 function renderAuto(){keepAwake(S.auto);$('auto').textContent='Auto signals: '+(S.auto?'on':'off');$('auto').classList.toggle('on',S.auto)}
 renderAuto();
-$('now').addEventListener('click',()=>{if(pending)return;const a=getA(nowT());if(!a.ready){$('sigline').textContent=a.why;return}if(a.strength>=thrNow())issue(a);else{showWait(a,'No clear edge right now — skip this one.')}});
+$('now').addEventListener('click',()=>{if(pending)return;const a=getA(nowT());if(!a.ready){$('sigline').textContent=a.why;return}const d=decide(a);if(d.go)issue(a);else showWait(a,d.msg||'No clear edge right now — skip this one.')});
 $('resetStats').addEventListener('click',()=>{stats={w:0,l:0,t:0,b:{},tw:0,tl:0,tt:0,sh:stats.sh||[],models:stats.models||{}};computeAT();hist=hist.filter(h=>!h.res);store.set('stats',stats);store.set('hist',hist);renderStats();renderHist()});
 ['bstart','bstake','btarget'].forEach(id=>$(id).addEventListener('change',()=>{bank.start=Math.max(1,+$('bstart').value||10);bank.stake=Math.max(0.1,+$('bstake').value||1);bank.target=Math.max(1,+$('btarget').value||200);store.set('bank',bank);renderBank()}));
 $('bstart').value=bank.start;$('bstake').value=bank.stake;$('btarget').value=bank.target;
@@ -680,8 +754,9 @@ function tick(){
   } else {
     $('count').innerHTML='&nbsp;';
     if(!a.ready){$('dir').className='wait';$('dir').textContent='WAIT';$('sigline').textContent=a.why}
-    else if(S.auto&&a.strength>=thrNow()&&now-lastSig>1500&&now>=doneUntil){issue(a)}
-    else showWait(a,S.auto?'Watching — will signal when strength reaches '+thrNow()+'.':'Tap "Analyse now" or turn on auto signals.');
+    else{const d=decide(a);
+      if(S.auto&&d.go&&now-lastSig>1500&&now>=doneUntil)issue(a);
+      else showWait(a,d.msg||(S.auto?'Watching — will signal when strength reaches '+thrNow()+'.':'Tap "Analyse now" or turn on auto signals.'))}
   }
 }
 
