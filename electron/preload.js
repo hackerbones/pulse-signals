@@ -1,7 +1,7 @@
 // Gives the page a small, fixed set of Pocket Option controls. The page can never read the session back.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = ['po:status', 'po:ticks', 'po:assets', 'po:history'];
+const CHANNELS = ['po:status', 'po:ticks', 'po:assets', 'po:history', 'po:deals'];
 
 contextBridge.exposeInMainWorld('poBridge', {
   hasSaved: () => ipcRenderer.invoke('po:hasSaved'),

@@ -43,7 +43,7 @@ class POClient extends EventEmitter {
 
   stop() {
     this.stopped = true;
-    clearInterval(this.pingT); clearTimeout(this.retryT);
+    clearInterval(this.pingT); clearInterval(this.dealT); clearTimeout(this.retryT);
     if (this.ws) { this.ws.removeAllListeners(); try { this.ws.terminate(); } catch (e) {} }
     this.ws = null; this.authed = false;
   }
@@ -65,7 +65,7 @@ class POClient extends EventEmitter {
   }
 
   _onClose() {
-    clearInterval(this.pingT);
+    clearInterval(this.pingT); clearInterval(this.dealT);
     if (this.stopped || this.authFailed) return;
     const was = this.authed;
     this.authed = false;
@@ -106,6 +106,10 @@ class POClient extends EventEmitter {
     this.emit('status', { state: 'live', demo: this.demo });
     clearInterval(this.pingT);
     this.pingT = setInterval(() => this._send('42["ps"]'), 20000);
+    // Ask for the account's open trades now and every few seconds, so trades placed on the website show up here.
+    clearInterval(this.dealT);
+    this._send('42["updateOpenedDeals"]');
+    this.dealT = setInterval(() => this._send('42["updateOpenedDeals"]'), 3000);
     this._subscribe();
   }
 
@@ -124,7 +128,37 @@ class POClient extends EventEmitter {
     return t - this.offset;
   }
 
+  // Deal times use the same server clock as prices; before any price has arrived, leave them as sent.
+  _dealTime(sec, off) {
+    const t = Number(sec) * 1000;
+    if (!sec || !isFinite(t)) return null;
+    return t - off;
+  }
+
+  _deals(kind, list) {
+    const out = [];
+    for (const x of list) {
+      if (!x || typeof x !== 'object' || x.id == null || typeof x.asset !== 'string') continue;
+      // Before any price has set the server clock shift, work it out from the trade's own open time.
+      const o0 = Number(x.openTimestamp) * 1000;
+      const off = this.offset !== null ? this.offset : (isFinite(o0) && o0 > 0 ? Math.round((o0 - Date.now()) / 1800000) * 1800000 : 0);
+      out.push({
+        id: String(x.id), asset: x.asset, dir: Number(x.command) === 1 ? 'down' : 'up',
+        amount: Number(x.amount) || 0, pct: Number(x.percentProfit) || 0,
+        open: Number(x.openPrice) || null, close: x.closePrice != null && Number(x.closePrice) > 0 ? Number(x.closePrice) : null,
+        profit: x.profit != null ? Number(x.profit) : null,
+        openT: this._dealTime(x.openTimestamp, off), closeT: this._dealTime(x.closeTimestamp, off),
+        demo: Number(x.isDemo) === 1, currency: String(x.currency || 'USD')
+      });
+    }
+    if (out.length || kind === 'openList') this.emit('deals', { kind, deals: out });
+  }
+
   _event(ev, d) {
+    if (ev === 'successopenOrder' && d && typeof d === 'object' && !Array.isArray(d)) return this._deals('opened', [d]);
+    if (ev === 'updateOpenedDeals' && Array.isArray(d)) return this._deals('openList', d);
+    if (ev === 'successcloseOrder' && d && Array.isArray(d.deals)) return this._deals('closed', d.deals);
+    if (ev === 'updateClosedDeals' && Array.isArray(d)) return this._deals('closed', d);
     if (ev === 'updateStream' && Array.isArray(d)) {
       const ticks = [];
       for (const it of d) {

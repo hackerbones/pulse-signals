@@ -13,6 +13,7 @@ po.on('status', s => send('po:status', s));
 po.on('ticks', d => send('po:ticks', d));
 po.on('assets', d => send('po:assets', d));
 po.on('history', d => send('po:history', d));
+po.on('deals', d => send('po:deals', d));
 
 // The session is kept encrypted with Windows' own user-account encryption and only ever read here.
 ipcMain.handle('po:hasSaved', () => fs.existsSync(sessionFile()));
