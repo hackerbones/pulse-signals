@@ -119,9 +119,18 @@ class POClient extends EventEmitter {
     // Ask for the account's open trades now and every few seconds, so trades placed on the website show up here.
     clearInterval(this.dealT);
     this._send('42["updateOpenedDeals"]');
-    this.dealT = setInterval(() => this._send('42["updateOpenedDeals"]'), 3000);
+    this.dealT = setInterval(() => { this._send('42["updateOpenedDeals"]'); if (++this.tickN % 10 === 0) this._send('42["getBalance"]'); }, 3000);
+    this.tickN = 0;
     this._subscribe();
+    this._send('42["getBalance"]');
     for (const a of this.watch) this._send('42' + JSON.stringify(['subscribeSymbol', a]));
+  }
+
+  // Ask for recent price history of a pair (best effort: Pocket Option's history request is undocumented).
+  requestHistory(asset, seconds) {
+    if (!this.authed || typeof asset !== 'string') return;
+    const now = Math.floor(Date.now() / 1000) + Math.round((this.offset || 0) / 1000);
+    this._send('42' + JSON.stringify(['loadHistoryPeriod', { asset, index: now * 100, time: now, offset: Math.min(14400, seconds || 7200), period: 5 }]));
   }
 
   _subscribe() {
@@ -170,6 +179,21 @@ class POClient extends EventEmitter {
     if (ev === 'updateOpenedDeals' && Array.isArray(d)) return this._deals('openList', d);
     if (ev === 'successcloseOrder' && d && Array.isArray(d.deals)) return this._deals('closed', d.deals);
     if (ev === 'updateClosedDeals' && Array.isArray(d)) return this._deals('closed', d);
+    if ((ev === 'successupdateBalance' || ev === 'successauth' || !ev) && d && typeof d === 'object' && d.balance != null && isFinite(Number(d.balance))) {
+      this.emit('balance', { balance: Number(d.balance), demo: Number(d.isDemo) === 1 });
+      if (ev) return;
+    }
+    if ((ev === 'loadHistoryPeriodFast' || ev === 'loadHistoryPeriod') && d && typeof d.asset === 'string') {
+      const rows = Array.isArray(d.data) ? d.data : Array.isArray(d.candles) ? d.candles : [];
+      const per = Number(d.period) || 5, ticks = [];
+      for (const it of rows) {
+        const t = it && typeof it === 'object' && !Array.isArray(it) ? it.time : Array.isArray(it) ? it[0] : null;
+        const c = it && typeof it === 'object' && !Array.isArray(it) ? it.close : Array.isArray(it) ? it[2] : null;
+        if (Number(c) > 0 && Number(t) > 0) ticks.push([this._time(Number(t) + per), Number(c)]);
+      }
+      if (ticks.length) this.emit('history', { asset: d.asset, ticks: ticks.sort((a, b) => a[0] - b[0]), source: 'candles' });
+      return;
+    }
     if (ev === 'updateStream' && Array.isArray(d)) {
       const by = new Map();
       for (const it of d) {
@@ -191,15 +215,15 @@ class POClient extends EventEmitter {
         }
       }
       if (list.length) this.emit('assets', list);
-    } else if (d && typeof d === 'object' && d.asset === this.asset && Array.isArray(d.history)) {
+    } else if (d && typeof d === 'object' && (d.asset === this.asset || this.watch.has(d.asset)) && Array.isArray(d.history)) {
       // Recent price history for the chosen pair, used to warm up the indicators.
       const ticks = [];
       for (const it of d.history) {
         if (Array.isArray(it) && Number(it[1]) > 0) ticks.push([this._time(it[0]), Number(it[1])]);
       }
       const now = Date.now();
-      const ok = ticks.filter(x => x[0] > now - 30 * 60e3 && x[0] <= now + 5000).sort((a, b) => a[0] - b[0]);
-      if (ok.length) this.emit('history', { asset: this.asset, ticks: ok });
+      const ok = ticks.filter(x => x[0] > now - 4 * 3600e3 && x[0] <= now + 5000).sort((a, b) => a[0] - b[0]);
+      if (ok.length) this.emit('history', { asset: d.asset, ticks: ok, source: 'ticks' });
     }
   }
 }

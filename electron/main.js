@@ -18,6 +18,7 @@ po.on('ticks', d => send('po:ticks', d));
 po.on('assets', d => send('po:assets', d));
 po.on('history', d => send('po:history', d));
 po.on('deals', d => send('po:deals', d));
+po.on('balance', d => send('po:balance', d));
 
 function readSaved() {
   try { return fs.existsSync(sessionFile()) ? safeStorage.decryptString(fs.readFileSync(sessionFile())) : null; } catch (e) { return null; }
@@ -62,6 +63,7 @@ ipcMain.handle('po:forget', () => {
 ipcMain.handle('po:asset', (_e, a) => {
   if (/^[#A-Za-z0-9_.\-]{2,40}$/.test(a)) po.setAsset(a);
 });
+ipcMain.handle('po:historyReq', (_e, a, s) => { if (typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)) po.requestHistory(a, Number(s) || 7200); });
 ipcMain.handle('po:watch', (_e, list) => { if (Array.isArray(list)) po.setWatch(list.map(String)); });
 
 // ---- built-in Pocket Option window: log in there and the session is picked up by itself
@@ -162,5 +164,6 @@ function createWindow() {
   win.webContents.on('will-navigate', e => e.preventDefault());
 }
 
+app.setAppUserModelId('com.hackerbones.pulse');
 app.whenReady().then(() => { createWindow(); startBridge(); });
 app.on('window-all-closed', () => { po.stop(); app.quit(); });
