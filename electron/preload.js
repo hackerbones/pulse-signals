@@ -1,0 +1,14 @@
+// Gives the page a small, fixed set of Pocket Option controls. The page can never read the session back.
+const { contextBridge, ipcRenderer } = require('electron');
+
+const CHANNELS = ['po:status', 'po:ticks', 'po:assets', 'po:history'];
+
+contextBridge.exposeInMainWorld('poBridge', {
+  hasSaved: () => ipcRenderer.invoke('po:hasSaved'),
+  save: ssid => ipcRenderer.invoke('po:save', String(ssid || '')),
+  connect: () => ipcRenderer.invoke('po:connect'),
+  disconnect: () => ipcRenderer.invoke('po:disconnect'),
+  forget: () => ipcRenderer.invoke('po:forget'),
+  setAsset: a => ipcRenderer.invoke('po:asset', String(a || '')),
+  on: (ch, cb) => { if (CHANNELS.includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d)); }
+});

@@ -42,6 +42,32 @@ header h1{margin:0;font-size:30px;line-height:1.05}
   <div style="text-align:right"><div id="clock">--:--:--</div><div class="small mute" id="tzlabel">UTC+1</div></div>
 </header>
 
+<style>
+#srcpanel .qbar{margin:0}
+#pobox{margin-top:12px}
+#pobox input{flex:1 1 260px}
+#postatus.ok{color:var(--up)}#postatus.bad{color:var(--down)}
+</style>
+<section class="panel" id="srcpanel" hidden>
+  <div class="qbar">
+    <select id="src" aria-label="Price source">
+      <option value="binance">Prices: Binance (real crypto market)</option>
+      <option value="po">Prices: Pocket Option (your session)</option>
+    </select>
+    <span id="postatus" class="small mute"></span>
+  </div>
+  <div id="pobox" hidden>
+    <div class="qbar">
+      <input id="ssid" type="password" autocomplete="off" spellcheck="false" placeholder='Paste the whole 42["auth",{"session":…}] line'>
+      <button id="ssidSave">Save &amp; connect</button>
+      <button id="poConn">Connect</button>
+      <button id="poDisc">Disconnect</button>
+      <button id="ssidForget">Forget session</button>
+    </div>
+    <p class="small mute" style="margin:8px 0 0">Read-only: the app only reads prices and never places trades. The session is stored encrypted on this PC and never leaves it. Use your demo session; automated access breaks Pocket Option's terms. Never put this line in the GitHub repo.</p>
+  </div>
+</section>
+
 
 
 <style>
@@ -117,7 +143,7 @@ canvas{width:100%;height:200px;display:block;margin-top:12px}
     <div class="g"><div class="small mute">Price</div><div class="big" id="gp">—</div><div class="small mute" id="gtps">— trades/s</div></div>
     <div class="g"><div class="small mute">Velocity</div><div class="big" id="gv">—</div><div class="small mute" id="gvz">—</div></div>
     <div class="g"><div class="small mute">Acceleration</div><div class="big" id="ga">—</div><div class="small mute" id="gaz">—</div></div>
-    <div class="g"><div class="small mute">Order flow (buyers vs sellers)</div><div class="big" id="go">—</div><div class="ofi"><i id="goi"></i></div></div>
+    <div class="g"><div class="small mute" id="golab">Order flow (buyers vs sellers)</div><div class="big" id="go">—</div><div class="ofi"><i id="goi"></i></div></div>
   </div>
   <canvas id="chart"></canvas>
   <div class="small mute">Last 2 minutes, 1-second closes. Dots are signals: green won, red lost, yellow pending.</div>
@@ -188,7 +214,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Live prices come from Binance's public trade feed. Pocket Option's own quotes can differ a little, and its OTC assets are priced by the broker, so this page can't analyse them. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.0</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.0</p>
 </main>
 
 <script>
@@ -242,22 +268,30 @@ function bucketOf(s){return s>=70?'70+':s>=50?'50–69':'under 50'}
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
-let S=Object.assign({asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+const PO=window.poBridge||null;
+let S=Object.assign({src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
+if(!PO)S.src='binance';
+let poAssets=[],poState='stopped',poInfo={},lastTickP=null,lastTickB=true,digits=null;
+const BIN=[['btcusdt','Bitcoin (BTC)'],['ethusdt','Ethereum (ETH)'],['solusdt','Solana (SOL)'],['bnbusdt','BNB'],['xrpusdt','XRP'],['dogeusdt','Dogecoin (DOGE)'],['ltcusdt','Litecoin (LTC)']];
+const PO_PRESET=['EURUSD_otc','AUDCHF_otc','GBPUSD_otc','EURUSD','AUDCHF','GBPUSD','USDJPY','AUDUSD'];
+const curAsset=()=>S.src==='po'?S.poAsset:S.asset;
+const dispName=a=>/usdt$/.test(a)?a.slice(0,-4).toUpperCase():String(a).replace(/_otc$/i,' OTC');
 let doneUntil=0,trades=[],ws=null,hostIdx=0,gotAny=false,skew=0,pending=null,lastSig=0,audio=null,lastA=null;
 const HOSTS=['wss://stream.binance.com:9443/ws/','wss://data-stream.binance.vision/ws/'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const saveS=()=>store.set('settings',S);
 const nowT=()=>Date.now()+skew;
 const fmt=t=>new Date(t+S.tz*3600e3).toISOString().slice(11,19);
-const fp=p=>p==null?'—':p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(6);
+const fp=p=>p==null?'—':digits!=null?p.toFixed(digits):p>=1000?p.toFixed(2):p>=10?p.toFixed(3):p>=1?p.toFixed(5):p.toFixed(6);
+const fv=x=>x===0?'0':Math.abs(x)>=1?x.toFixed(2):x.toPrecision(3);
 const expLabel=h=>h<60?h+'s':(h%60?h+'s':h/60+'m');
 
 // controls
 $('tz').innerHTML=Array.from({length:27},(_,i)=>i-12).map(o=>`<option value="${o}">UTC${o>=0?'+':''}${o}</option>`).join('');
-$('tz').value=S.tz;$('asset').value=S.asset;$('thr').value=S.thr;$('thrv').textContent=S.thr;$('delay').value=S.delay;$('payout').value=S.payout;
+$('tz').value=S.tz;$('thr').value=S.thr;$('thrv').textContent=S.thr;$('delay').value=S.delay;$('payout').value=S.payout;
 function drawChips(){$('chips').innerHTML=EXP.map(h=>`<button data-h="${h}" class="${h===S.H?'sel':''}">${expLabel(h)}</button>`).join('')+(EXP.includes(S.H)?'':`<button class="sel">${expLabel(S.H)}</button>`)}
 drawChips();
 $('chips').addEventListener('click',e=>{const h=+e.target.dataset.h;if(h){S.H=h;$('custom').value='';saveS();drawChips()}});
@@ -267,7 +301,46 @@ $('delay').addEventListener('change',e=>{S.delay=Math.max(0,Math.min(10,+e.targe
 $('payout').addEventListener('change',e=>{S.payout=Math.max(10,Math.min(100,+e.target.value||85));saveS();renderStats();renderBank()});
 $('tz').addEventListener('change',e=>{S.tz=+e.target.value;saveS();$('tzlabel').textContent='UTC'+(S.tz>=0?'+':'')+S.tz;renderHist()});
 $('tzlabel').textContent='UTC'+(S.tz>=0?'+':'')+S.tz;
-$('asset').addEventListener('change',e=>{S.asset=e.target.value;saveS();connect()});
+$('asset').addEventListener('change',e=>{if(S.src==='po')S.poAsset=e.target.value;else S.asset=e.target.value;saveS();renderAssets();startFeed()});
+function renderAssets(){
+  if(S.src==='po'){
+    const list=poAssets.length?poAssets.slice():PO_PRESET.map(a=>({asset:a,label:dispName(a),payout:null,digits:null,otc:/_otc$/i.test(a)}));
+    if(!list.some(x=>x.asset===S.poAsset))list.unshift({asset:S.poAsset,label:dispName(S.poAsset),payout:null,digits:null,otc:/_otc$/i.test(S.poAsset)});
+    $('asset').innerHTML=list.map(x=>`<option value="${esc(x.asset)}">${esc(x.label)}${x.otc&&!/otc/i.test(x.label)?' OTC':''}${x.payout?' · '+esc(x.payout)+'%':''}</option>`).join('');
+    $('asset').value=S.poAsset;
+    const cur=list.find(x=>x.asset===S.poAsset);digits=cur&&Number.isInteger(cur.digits)?cur.digits:null;
+    if(cur&&cur.payout>=10&&cur.payout<=100&&cur.payout!==S.payout){S.payout=cur.payout;$('payout').value=S.payout;saveS();renderStats();renderBank()}
+  }else{$('asset').innerHTML=BIN.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('asset').value=S.asset;digits=null}
+  $('golab').textContent=S.src==='po'?'Tick flow (up vs down ticks, estimated)':'Order flow (buyers vs sellers)';
+}
+const cleanErr=e=>String(e&&e.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,'');
+function poMsg(){const s=poState,i=poInfo;return s==='live'?'Logged in to Pocket Option ('+(i.demo?'demo':'REAL account — signals only')+')':s==='connecting'?'Connecting to Pocket Option'+(i.server?' ('+i.server+')':'')+'…':s==='reconnecting'?'Reconnecting… '+(i.error||''):s==='auth_error'?(i.error||'Session rejected'):'Not connected'}
+function renderPO(){
+  if(!PO)return;
+  $('srcpanel').hidden=false;$('src').value=S.src;$('pobox').hidden=S.src!=='po';
+  const live=poState==='live'||poState==='connecting'||poState==='reconnecting';$('ssid').hidden=$('ssidSave').hidden=$('poConn').hidden=live;$('poDisc').hidden=!live;
+  const st=$('postatus');st.textContent=S.src==='po'?poMsg():'';st.className='small '+(poState==='live'?'ok':poState==='auth_error'?'bad':'mute');
+  if(S.src==='po'&&poState!=='live'){$('dot').classList.remove('on');$('conn').textContent=poMsg()}
+}
+function poNote(t,bad){const st=$('postatus');st.textContent=t;st.className='small '+(bad?'bad':'mute')}
+if(PO){
+  PO.on('po:status',s=>{const was=poState;poState=s.state;poInfo=s;if(s.state==='live'&&was!=='live'&&S.src==='po'){PO.setAsset(S.poAsset);if(!gotAny)$('conn').textContent='Waiting for '+dispName(S.poAsset)+' prices…'}renderPO()});
+  PO.on('po:ticks',d=>{if(S.src!=='po'||d.asset!==S.poAsset)return;for(const x of d.ticks)poTick(x[0],x[1])});
+  PO.on('po:history',d=>{if(S.src!=='po'||d.asset!==S.poAsset||trades.length>100)return;
+    const old=trades;trades=[];lastTickP=null;
+    for(const x of d.ticks){const p=x[1],b=lastTickP==null?true:p>lastTickP?true:p<lastTickP?false:lastTickB;lastTickP=p;lastTickB=b;trades.push({t:x[0],p,q:1,b})}
+    const lt=trades.length?trades[trades.length-1].t:0;for(const x of old)if(x.t>lt)trades.push(x);
+    lastTickP=trades.length?trades[trades.length-1].p:null});
+  PO.on('po:assets',list=>{poAssets=list.sort((a,b)=>(a.otc-b.otc)||((b.payout||0)-(a.payout||0))||a.label.localeCompare(b.label));if(S.src==='po')renderAssets()});
+  $('src').addEventListener('change',e=>{S.src=e.target.value;saveS();renderAssets();renderPO();
+    if(S.src==='po')PO.hasSaved().then(has=>{if(!has)poNote('Paste your session line below, then tap Save & connect.');else if(poState!=='live'&&poState!=='connecting')PO.connect().catch(x=>poNote(cleanErr(x),true))});
+    startFeed()});
+  $('ssidSave').addEventListener('click',()=>{const v=$('ssid').value;poNote('Saving…');
+    PO.save(v).then(i=>{$('ssid').value='';poNote(i.demo?'Saved (demo session). Connecting…':'Saved (REAL account session — signals only). Connecting…');return PO.connect()}).then(()=>PO.setAsset(S.poAsset)).catch(x=>poNote(cleanErr(x),true))});
+  $('poConn').addEventListener('click',()=>{PO.connect().then(()=>PO.setAsset(S.poAsset)).catch(x=>poNote(cleanErr(x),true))});
+  $('poDisc').addEventListener('click',()=>{PO.disconnect()});
+  $('ssidForget').addEventListener('click',()=>{PO.forget().then(()=>poNote('Session deleted from this PC.'))});
+}
 function unlock(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}}
 document.addEventListener('click',unlock);
 function beep(up){if(!audio)return;try{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=up?880:440;g.gain.value=0.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+0.25)}catch(e){}}
@@ -279,7 +352,7 @@ function showDone(s){
   const word=s.res==='win'?'WON ✓':s.res==='loss'?'LOST ✗':'TIE — stake back';
   $('done').className=s.res;$('donet').textContent='Trade done: '+word;
   const money=s.res==='win'?'+$'+(bank.stake*S.payout/100).toFixed(2):s.res==='loss'?'-$'+bank.stake.toFixed(2):'$0.00';
-  $('doned').textContent=(s.dir==='up'?'UP':'DOWN')+' '+s.asset.replace('usdt','').toUpperCase()+' · '+expLabel(s.H)+' · '+fp(s.entry)+' → '+fp(s.exit)+' · closed '+fmt(s.tx)+' · '+money+' on a $'+bank.stake.toFixed(2)+' stake'+(s.taken?' · you took this one':'');
+  $('doned').textContent=(s.dir==='up'?'UP':'DOWN')+' '+dispName(s.asset)+' · '+expLabel(s.H)+' · '+fp(s.entry)+' → '+fp(s.exit)+' · closed '+fmt(s.tx)+' · '+money+' on a $'+bank.stake.toFixed(2)+' stake'+(s.taken?' · you took this one':'');
   doneUntil=nowT()+5000;doneSound(s.res);
   try{navigator.vibrate&&navigator.vibrate(s.res==='win'?[80,60,80]:s.res==='loss'?[400]:[150])}catch(e){}
   if(document.hidden){document.title=(s.res==='win'?'✓ WON':s.res==='loss'?'✗ LOST':'TIE')+' — Pulse signals'}
@@ -297,26 +370,38 @@ $('bstart').value=bank.start;$('bstake').value=bank.stake;$('btarget').value=ban
 $('resetBank').addEventListener('click',()=>{bank.bal=bank.start;store.set('bank',bank);renderBank()});
 
 // feed
-function connect(){
+function addTrade(t,p,q,b){
+  const s=t-Date.now();skew=gotAny?skew*0.95+s*0.05:s;
+  if(!gotAny){gotAny=true;$('dot').classList.add('on');$('conn').textContent='Live: '+dispName(curAsset())+(S.src==='po'?' · Pocket Option'+(/_otc$/i.test(curAsset())?' (OTC, broker-priced)':''):' · Binance')}
+  if(trades.length&&t<trades[trades.length-1].t)t=trades[trades.length-1].t;
+  trades.push({t,p,q,b});
+  if(trades.length>20000||(trades.length>200&&trades[0].t<t-16*60e3)){const cut=t-15*60e3;let i=0;while(i<trades.length&&trades[i].t<cut)i++;trades.splice(0,i)}
+}
+function poTick(t,p){const b=lastTickP==null?true:p>lastTickP?true:p<lastTickP?false:lastTickB;lastTickP=p;lastTickB=b;addTrade(t,p,1,b)}
+function stopBinance(){if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
+function startFeed(){
   if(pending)voidPending('feed restarted mid-trade');
-  if(ws){ws.onclose=null;try{ws.close()}catch(e){}}
-  trades=[];gotAny=false;
-  $('dot').classList.remove('on');$('conn').textContent='Connecting to live '+S.asset.toUpperCase()+' feed…';
-  try{ws=new WebSocket(HOSTS[hostIdx]+S.asset+'@aggTrade')}catch(e){hostIdx=(hostIdx+1)%HOSTS.length;setTimeout(connect,2000);return}
+  stopBinance();trades=[];gotAny=false;lastTickP=null;$('dot').classList.remove('on');
+  if(S.src==='po'){if(PO)PO.setAsset(S.poAsset);$('conn').textContent=poState==='live'?'Waiting for '+dispName(S.poAsset)+' prices…':poMsg();return}
+  connectBinance();
+}
+function connectBinance(){
+  if(S.src!=='binance')return;
+  if(pending)voidPending('feed restarted mid-trade');
+  stopBinance();trades=[];gotAny=false;
+  $('dot').classList.remove('on');$('conn').textContent='Connecting to live '+dispName(S.asset)+' feed…';
+  try{ws=new WebSocket(HOSTS[hostIdx]+S.asset+'@aggTrade')}catch(e){hostIdx=(hostIdx+1)%HOSTS.length;setTimeout(connectBinance,2000);return}
   ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}
     if(!d||d.p==null)return;
-    const t=+d.T,s=t-Date.now();skew=gotAny?skew*0.95+s*0.05:s;
-    if(!gotAny){gotAny=true;$('dot').classList.add('on');$('conn').textContent='Live: '+S.asset.toUpperCase()}
-    trades.push({t,p:+d.p,q:+d.q,b:!d.m});
-    if(trades.length>20000||(trades.length>200&&trades[0].t<t-16*60e3)){const cut=t-15*60e3;let i=0;while(i<trades.length&&trades[i].t<cut)i++;trades.splice(0,i)}};
-  ws.onclose=()=>{$('dot').classList.remove('on');$('conn').textContent='Disconnected — retrying…';if(!gotAny)hostIdx=(hostIdx+1)%HOSTS.length;setTimeout(connect,2000)};
-  ws.onerror=()=>{try{ws.close()}catch(e){}};
+    addTrade(+d.T,+d.p,+d.q,!d.m)};
+  ws.onclose=()=>{ws=null;$('dot').classList.remove('on');$('conn').textContent='Disconnected — retrying…';if(!gotAny)hostIdx=(hostIdx+1)%HOSTS.length;setTimeout(connectBinance,2000)};
+  ws.onerror=()=>{try{ws&&ws.close()}catch(e){}};
 }
 
 // signals
 function issue(a){
   const t0=nowT(),te=t0+S.delay*1000,tx=te+S.H*1000;
-  pending={id:t0,asset:S.asset,H:S.H,dir:a.dir,str:a.strength,t0,te,tx,entry:null,exit:null,res:null,taken:false};
+  pending={id:t0,asset:curAsset(),H:S.H,dir:a.dir,str:a.strength,t0,te,tx,entry:null,exit:null,res:null,taken:false};
   $('done').className='';doneUntil=0;
   hist.unshift(pending);hist=hist.slice(0,60);store.set('hist',hist);
   lastSig=t0;beep(a.dir==='up');try{navigator.vibrate&&navigator.vibrate(a.dir==='up'?[120]:[120,80,120])}catch(e){}
@@ -356,10 +441,10 @@ function tick(){
   if(!gotAny)return;
   const a=analyze(trades,now,S.H);lastA=a;
   if(a.ready){
-    $('gp').textContent=fp(a.p);$('gtps').textContent=a.tps.toFixed(1)+' trades/s';
-    $('gv').textContent=(a.vel>=0?'+':'-')+fp(Math.abs(a.vel))+'/s';
+    $('gp').textContent=fp(a.p);$('gtps').textContent=a.tps.toFixed(1)+(S.src==='po'?' ticks/s':' trades/s');
+    $('gv').textContent=(a.vel>=0?'+':'-')+fv(Math.abs(a.vel))+'/s';
     $('gvz').textContent=(a.zv>=0?'+':'')+a.zv.toFixed(2)+'σ over '+a.L+'s';
-    $('ga').textContent=(a.acc>=0?'+':'-')+fp(Math.abs(a.acc))+'/s²';
+    $('ga').textContent=(a.acc>=0?'+':'-')+fv(Math.abs(a.acc))+'/s²';
     $('gaz').textContent=a.za>0.3?'Speeding up':a.za<-0.3?'Slowing down':'Steady';
     $('go').textContent=(a.ofi>=0?'+':'')+(a.ofi*100).toFixed(0)+'%';
     $('goi').style.left=(50+a.ofi*50).toFixed(1)+'%';
@@ -369,7 +454,7 @@ function tick(){
     if(pending){
       $('dir').className=pending.dir;$('dir').textContent=pending.dir==='up'?'BUY ▲':'SELL ▼';
       $('strv').textContent=pending.str;$('strbar').style.width=pending.str+'%';
-      $('sigline').textContent=(pending.dir==='up'?'Place UP / Higher':'Place DOWN / Lower')+' · '+expLabel(pending.H)+' · '+pending.asset.toUpperCase()+' · signal at '+fmt(pending.t0);
+      $('sigline').textContent=(pending.dir==='up'?'Place UP / Higher':'Place DOWN / Lower')+' · '+expLabel(pending.H)+' · '+dispName(pending.asset)+' · signal at '+fmt(pending.t0);
       const left=Math.max(0,Math.ceil((pending.tx-now)/1000));
       $('count').textContent=now<pending.te?'Enter now — entry counted in '+Math.ceil((pending.te-now)/1000)+'s':'Expires in '+left+'s · entry '+fp(pending.entry);
       if(a.ready)paintA(Object.assign({},a,{strength:pending.str}));
@@ -403,7 +488,7 @@ function renderBank(){
   $('math').textContent=bank.target>bank.start?`Going from $${bank.start} to $${bank.target} betting everything each time needs ${need} wins in a row at ${S.payout}% payout. At a ${(wr*100).toFixed(0)}% win rate${n>=30?' (your measured rate)':' (a good real-world rate)'} that happens about ${ch<1?ch.toFixed(2):ch.toFixed(1)}% of the time — the rest of the time the $${bank.start} is gone.`:'';
 }
 function renderHist(){
-  $('hist').tBodies[0].innerHTML=hist.slice(0,30).map(h=>`<tr><td>${fmt(h.t0)}</td><td>${esc(h.asset.replace('usdt','').toUpperCase())}</td><td class="${h.dir==='up'?'win':'loss'}">${h.dir==='up'?'UP':'DOWN'}</td><td>${expLabel(h.H)}</td><td>${h.str}</td><td>${fp(h.entry)} → ${fp(h.exit)}</td><td class="${h.res==='win'?'win':h.res==='loss'?'loss':'pend'}">${h.res==='void'?'not scored':h.res||'pending'}${h.taken?' ✓':''}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">No signals yet.</td></tr>';
+  $('hist').tBodies[0].innerHTML=hist.slice(0,30).map(h=>`<tr><td>${fmt(h.t0)}</td><td>${esc(dispName(h.asset))}</td><td class="${h.dir==='up'?'win':'loss'}">${h.dir==='up'?'UP':'DOWN'}</td><td>${expLabel(h.H)}</td><td>${h.str}</td><td>${fp(h.entry)} → ${fp(h.exit)}</td><td class="${h.res==='win'?'win':h.res==='loss'?'loss':'pend'}">${h.res==='void'?'not scored':h.res||'pending'}${h.taken?' ✓':''}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">No signals yet.</td></tr>';
 }
 
 // chart
@@ -419,14 +504,15 @@ function draw(){
   x.strokeStyle='#1a4a5e';x.lineWidth=1;for(let k=1;k<4;k++){x.beginPath();x.moveTo(0,hgt*k/4);x.lineTo(w,hgt*k/4);x.stroke()}
   x.strokeStyle='#e6f6fb';x.lineWidth=2;x.beginPath();c.forEach((p,i)=>i?x.lineTo(X(i),Y(p)):x.moveTo(X(i),Y(p)));x.stroke();
   x.fillStyle='#8fb3c1';x.font='12px Inter,sans-serif';x.fillText(fp(mx),pad,14);x.fillText(fp(mn),pad,hgt-4);
-  hist.forEach(h=>{if(h.asset!==S.asset||h.entry==null)return;const i=N-1-(now-h.te)/1000;if(i<0||i>N-1)return;
+  hist.forEach(h=>{if(h.asset!==curAsset()||h.entry==null)return;const i=N-1-(now-h.te)/1000;if(i<0||i>N-1)return;
     x.fillStyle=h.res==='win'?'#22d39a':h.res==='loss'?'#ff4d6d':'#ffc24d';x.beginPath();x.arc(X(i),Y(h.entry),5,0,7);x.fill()});
 }
 new ResizeObserver(draw).observe(cv);
 
 // drop signals left pending from an earlier visit
 hist=hist.filter(h=>h.res);store.set('hist',hist);
-renderStats();renderBank();renderHist();connect();
+renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();
+if(PO&&S.src==='po')PO.hasSaved().then(has=>{if(has)PO.connect().catch(x=>poNote(cleanErr(x),true));else poNote('Paste your session line below, then tap Save & connect.')});
 setInterval(tick,250);setInterval(draw,1000);
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
