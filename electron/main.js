@@ -1,5 +1,5 @@
 // Windows desktop wrapper for Pulse Signals, with the optional Pocket Option price feed.
-const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -12,7 +12,6 @@ let poWin = null;
 const po = new POClient();
 const sessionFile = () => path.join(app.getPath('userData'), 'po-session.bin');
 const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
-const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const isPO = u => { try { const h = new URL(u).hostname; return h === 'pocketoption.com' || h.endsWith('.pocketoption.com'); } catch (e) { return false; } };
 
 po.on('status', s => send('po:status', s));
@@ -77,7 +76,30 @@ ipcMain.handle('po:openLogin', async () => {
     webPreferences: { partition: 'persist:pocketoption', contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   const wc = poWin.webContents;
-  wc.setUserAgent(CHROME_UA);
+  // Look like the Chrome this window really is (same version), just without the app's own name in it.
+  wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|pulse-signals|Pulse Signals)\/[\d.]+/gi, ''));
+  const PO_URL = 'https://pocketoption.com/en/cabinet/demo-quick-high-low/';
+  const showError = msg => {
+    const html = '<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#06222e;color:#e6f6fb;font:16px/1.5 system-ui,sans-serif;padding:32px">'
+      + '<h2 style="margin-top:0">Pocket Option didn\'t load</h2><p>' + String(msg).replace(/[<>&]/g, '') + '</p>'
+      + '<p>Press <b>F5</b> to try again. If it keeps failing, open Pocket Option in Brave with the Pulse extension instead — it does the same job.</p></body>';
+    poWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  };
+  wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain && code !== -3) showError(desc + ' (' + code + ') while opening ' + url); });
+  wc.on('render-process-gone', (_e, d) => showError('The page stopped working (' + (d && d.reason) + ').'));
+  // F5 reloads; Ctrl+Shift+I opens the developer tools for this window (handy if something goes wrong).
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown') return;
+    if (i.key === 'F5') { e.preventDefault(); if (wc.getURL().startsWith('data:')) wc.loadURL(PO_URL); else wc.reload(); }
+    else if (i.control && i.shift && String(i.key).toLowerCase() === 'i') { e.preventDefault(); wc.openDevTools({ mode: 'detach' }); }
+  });
+  // If the page is still blank after 25 s, say so instead of leaving an empty window.
+  setTimeout(() => {
+    if (!poWin || poWin.isDestroyed() || wc.getURL().startsWith('data:')) return;
+    wc.executeJavaScript('document.body ? document.body.innerText.trim().length : 0', true).then(n => {
+      if (!n) showError('The page stayed empty. Pocket Option\'s security check may be refusing this window.');
+    }).catch(() => {});
+  }, 25000);
   // Read the page's own WebSocket messages through Chromium's debugging interface (only in this window).
   try {
     wc.debugger.attach('1.3');
@@ -97,7 +119,7 @@ ipcMain.handle('po:openLogin', async () => {
   });
   wc.on('will-navigate', (e, url) => { if (!isPO(url)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   poWin.on('closed', () => { poWin = null; });
-  poWin.loadURL('https://pocketoption.com/en/cabinet/demo-quick-high-low/');
+  poWin.loadURL(PO_URL);
 });
 
 // ---- Telegram alerts: the user's own bot sends signals and results to their phone
@@ -106,8 +128,20 @@ const tgFile = () => path.join(app.getPath('userData'), 'telegram.bin');
 let tg = null, tgQueue = Promise.resolve(), tgPending = 0;
 function tgLoad() { try { tg = fs.existsSync(tgFile()) ? JSON.parse(safeStorage.decryptString(fs.readFileSync(tgFile()))) : null; } catch (e) { tg = null; } return tg; }
 function tgSave() { if (tg) fs.writeFileSync(tgFile(), safeStorage.encryptString(JSON.stringify(tg))); }
+// Plain-language reasons for network failures, so the user knows what to fix.
+function netReason(e) {
+  const code = String((e && e.cause && (e.cause.code || e.cause.message)) || (e && e.message) || e);
+  if (/ENOTFOUND|NAME_NOT_RESOLVED|EAI_AGAIN/i.test(code)) return "Can't find Telegram's server — check this PC's internet connection.";
+  if (/CERT|SSL|self.signed|issuer/i.test(code)) return 'A security program (antivirus web protection) is blocking the secure connection to Telegram. Allow api.telegram.org in it, then try again.';
+  if (/TIMED?_?OUT|ETIMEDOUT|ECONNRESET|ECONNREFUSED|CONNECTION_(RESET|REFUSED|CLOSED)|BLOCKED|ADDRESS_UNREACHABLE/i.test(code)) return 'Telegram is not reachable from this PC — it may be blocked on this network. Turn on your VPN, or check that web.telegram.org opens in your browser, then try again.';
+  return 'Could not reach Telegram (' + code.slice(0, 80) + ').';
+}
 async function tgApi(token, method, body) {
-  const r = await fetch(TG + '/bot' + token + '/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  // Chromium's network stack: uses Windows proxy/VPN settings and certificates, unlike Node's fetch.
+  const doFetch = net && net.fetch ? net.fetch.bind(net) : fetch;
+  let r;
+  try { r = await doFetch(TG + '/bot' + token + '/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }); }
+  catch (e) { throw new Error(netReason(e)); }
   const j = await r.json().catch(() => ({}));
   if (!j.ok) throw new Error(j.description || ('Telegram error ' + r.status));
   return j.result;
