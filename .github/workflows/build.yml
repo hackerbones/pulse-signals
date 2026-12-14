@@ -80,8 +80,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: android
           path: out
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: out
       - uses: actions/checkout@v4
         with:
           path: src
