@@ -82,6 +82,11 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Pack the Brave extension
+        run: cd src && zip -r ../out/Pulse-Extension.zip extension
       - name: Replace the "latest" release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -89,7 +94,7 @@ jobs:
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           gh release create latest out/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Pulse Signals - latest build" \
-            --notes "Android: download Pulse-Signals.apk on your phone and install it. Windows: download Pulse-Signals.exe and run it (no install needed)."
+            --notes "Android: download Pulse-Signals.apk on your phone and install it. Windows: download Pulse-Signals.exe and run it (no install needed). Brave/Chrome: unzip Pulse-Extension.zip and load the folder at brave://extensions (Developer mode → Load unpacked)."
 
   web:
     name: Web app (GitHub Pages)

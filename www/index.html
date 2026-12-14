@@ -50,6 +50,13 @@ body.compact .ctl{gap:6px}
 #best:empty{display:none}
 #best button{flex:none;white-space:nowrap;min-height:32px;font-size:13px;padding:0 9px;font-weight:600}
 #best .lbl{color:var(--mute);white-space:nowrap}#best .grp{display:flex;flex-wrap:nowrap;flex:none;gap:6px;align-items:center}#best .warn{color:var(--wait);white-space:nowrap}
+header{gap:8px}
+.wm{display:inline-flex;gap:2px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.wm button{min-height:26px!important;font-size:12px!important;padding:0 8px!important;border:0;border-radius:0!important;background:transparent;color:var(--mute)}
+.wm button.sel{background:var(--ink);color:var(--bg)}
+body.mini main>section:not(#sigpanel),body.mini main>details,body.mini main>p,body.mini #best,body.mini .reasons,body.mini #brain{display:none!important}
+body.mini #sigcard{grid-template-columns:minmax(0,1fr)!important}
+body.mini h1{font-size:16px}body.mini #hs{font-size:12px}
 #hs{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;color:var(--ink);text-decoration:none;font-size:14px;line-height:1.3}
 #hs:empty{display:none}#hs span{white-space:nowrap}#hs .m{color:var(--mute)}#hs .w{color:var(--up)}#hs .l{color:var(--down)}
 body.compact #hs{font-size:13px}
@@ -74,7 +81,7 @@ header h1{margin:0;font-size:30px;line-height:1.05}
 <header>
   <div><h1>Pulse signals</h1><div class="small mute"><span id="dot" class="dot"></span><span id="conn">Connecting…</span></div></div>
   <a id="hs" href="#score" title="Scoreboard"></a>
-  <div style="text-align:right"><div id="clock">--:--:--</div><div class="small mute" id="tzlabel">UTC+1</div></div>
+  <div style="text-align:right"><div id="wm" class="wm" aria-label="Window size"><button data-m="mini" title="Small window that stays on top">Mini</button><button data-m="normal" title="Normal size">Normal</button><button data-m="max" title="Fill the screen">Full</button></div><div id="clock">--:--:--</div><div class="small mute" id="tzlabel">UTC+1</div></div>
 </header>
 
 <style>
@@ -93,10 +100,12 @@ header h1{margin:0;font-size:30px;line-height:1.05}
   </div>
   <div id="pobox" hidden>
     <div class="qbar">
+      <button id="poLogin" hidden>Log in to Pocket Option</button>
       <input id="ssid" type="password" autocomplete="off" spellcheck="false" placeholder='Paste the whole 42["auth",{"session":…}] line'>
       <button id="ssidSave">Save &amp; connect</button>
       <button id="poConn">Connect</button>
     </div>
+    <p class="small" style="margin:8px 0 0"><b>Easiest:</b> tap <b>Log in to Pocket Option</b> and log in — the app picks up your session by itself. Or install the Brave extension (Pulse-Extension.zip from the Releases page) and just open Pocket Option in Brave. Pasting the line by hand still works too.</p>
     <p class="small mute" style="margin:8px 0 0">Read-only: the app only reads prices and never places trades. The session is stored encrypted on this PC and never leaves it. Use your demo session; automated access breaks Pocket Option's terms. Never put this line in the GitHub repo.</p>
   </div>
 </section>
@@ -145,7 +154,7 @@ header h1{margin:0;font-size:30px;line-height:1.05}
 .chips button{min-width:52px;padding:0 10px}
 .chips button.sel{background:var(--ink);color:var(--bg)}
 </style>
-<section class="panel">
+<section class="panel" id="sigpanel">
   <div class="qbar">
     <div class="pick" id="pick">
       <button id="pickBtn" type="button" aria-haspopup="listbox" aria-expanded="false"><span id="pickLbl">Bitcoin (BTC)</span><span aria-hidden="true">▾</span></button>
@@ -271,11 +280,11 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="condChk"> Skip flat or spiky markets</label>
   </div>
   <div class="row"><button id="resetLearn">Reset learning</button><span class="small mute" style="align-self:center">Forgets what the app has learned and starts again from the original weights.</span></div>
-  <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
+  <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poLogin2">Open Pocket Option window</button><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.5</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.6</p>
 </main>
 
 <script>
@@ -333,7 +342,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -356,6 +365,13 @@ const expLabel=h=>h<60?h+'s':(h%60?h+'s':h/60+'m');
 // controls
 $('tz').innerHTML=Array.from({length:27},(_,i)=>i-12).map(o=>`<option value="${o}">UTC${o>=0?'+':''}${o}</option>`).join('');
 $('tz').value=S.tz;
+function setMode(m,fromLoad){
+  S.mode=m;saveS();document.body.classList.toggle('mini',m==='mini');
+  document.querySelectorAll('#wm button').forEach(b=>b.classList.toggle('sel',b.dataset.m===m));
+  if(PO&&PO.winMode&&!(fromLoad&&m==='normal'))PO.winMode(m).catch(()=>{});
+  setTimeout(()=>{try{draw()}catch(e){}},50);
+}
+$('wm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)setMode(b.dataset.m)});
 function applyCompact(){document.body.classList.toggle('compact',!!S.compact);$('compactChk').checked=!!S.compact}
 applyCompact();$('compactChk').addEventListener('change',e=>{S.compact=e.target.checked;saveS();applyCompact();renderHist();draw()});$('thr').value=S.thr;$('thrv').textContent=S.thr;$('delay').value=S.delay;$('payout').value=S.payout;
 function drawChips(){$('chips').innerHTML=EXP.map(h=>`<button data-h="${h}" class="${h===S.H?'sel':''}">${expLabel(h)}</button>`).join('')+(EXP.includes(S.H)?'':`<button class="sel">${expLabel(S.H)}</button>`)}
@@ -543,6 +559,16 @@ if(PO){
     const lt=trades.length?trades[trades.length-1].t:0;for(const x of old)if(x.t>lt)trades.push(x);
     lastTickP=trades.length?trades[trades.length-1].p:null});
   PO.on('po:deals',onDeals);
+  PO.on('po:captured',d=>{
+    if(d.error){poNote(d.error,true);return}
+    if(S.src!=='po'){S.src='po';saveS();renderAssets();renderPO();startFeed()}
+    poNote('Session picked up from '+d.source+(d.demo?' (demo)':' (REAL account — signals only)')+(d.changed?'. Connecting…':'.'));
+  });
+  PO.on('po:viewAsset',d=>{
+    if(!S.follow||S.src!=='po'||!d||d.asset===S.poAsset||pending)return;
+    S.poAsset=d.asset;saveS();renderAssets();startFeed();poNote('Following '+dispName(d.asset)+' — picked in '+d.source+'.');
+  });
+  if(PO.openLogin){$('poLogin').hidden=false;['poLogin','poLogin2'].forEach(id=>$(id).addEventListener('click',()=>PO.openLogin().catch(x=>poNote(cleanErr(x),true))))}else $('poLogin2').hidden=true;
   PO.on('po:assets',list=>{poAssets=list.sort((a,b)=>(a.otc-b.otc)||((b.payout||0)-(a.payout||0))||a.label.localeCompare(b.label));if(S.src==='po')renderAssets()});
   $('src').addEventListener('change',e=>{S.src=e.target.value;saveS();renderAssets();renderPO();
     if(S.src==='po')PO.hasSaved().then(has=>{if(!has)poNote('Paste your session line below, then tap Save & connect.');else if(poState!=='live'&&poState!=='connecting')PO.connect().catch(x=>poNote(cleanErr(x),true))});
@@ -809,7 +835,7 @@ new ResizeObserver(draw).observe(cv);
 
 // drop signals left pending from an earlier visit
 hist=hist.filter(h=>h.res);store.set('hist',hist);
-renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();
+renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();setMode(S.mode||'normal',true);
 if(PO&&S.src==='po')PO.hasSaved().then(has=>{if(has)PO.connect().catch(x=>poNote(cleanErr(x),true));else poNote('Paste your session line below, then tap Save & connect.')});
 setInterval(tick,250);setInterval(draw,1000);
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor){navigator.serviceWorker.register('sw.js').catch(()=>{})}

@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Pulse Signals link",
+  "version": "1.0.0",
+  "description": "Sends your Pocket Option session and the pair you pick to the Pulse Signals app on this PC. Nothing is sent anywhere else.",
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1:47321/*"],
+  "background": { "service_worker": "bg.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://pocketoption.com/*", "https://*.pocketoption.com/*"],
+      "js": ["page.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://pocketoption.com/*", "https://*.pocketoption.com/*"],
+      "js": ["relay.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "Pulse Signals link", "default_icon": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" } },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}

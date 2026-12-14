@@ -17,10 +17,13 @@ Every push to `main` builds the apps automatically (Actions tab, about 5–10 mi
 
 The Windows app can read prices straight from Pocket Option, including OTC pairs, using your own login session. It only reads prices and never places trades.
 
-1. On your PC, log in at pocketoption.com in Chrome and switch to the **demo** account.
-2. Press F12 → **Network** → **WS**, reload the page, click the WebSocket connection → **Messages**.
-3. Copy the whole sent line that starts with `42["auth",{"session":`.
-4. In the app, set **Prices** to *Pocket Option (your session)*, paste the line and tap **Save & connect**.
+Three ways to connect — pick one:
+
+- **Built-in window (easiest):** set **Prices** to *Pocket Option (your session)*, tap **Log in to Pocket Option** and log in with email and password. The app picks up your session by itself, and follows the pair you open in that window. ("Continue with Google" may be blocked inside app windows.)
+- **Brave extension:** download `Pulse-Extension.zip` from Releases, unzip it, open `brave://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped `extension` folder. Keep the Pulse app open, then open or reload Pocket Option in Brave — the session and the pair you pick are sent to the app on this PC (127.0.0.1 only).
+- **By hand:** F12 → Network → filter `socket.io`, click the connection → Messages, copy the sent line that starts with `42["auth",{"session":`, paste it in the app and tap **Save & connect**.
+
+Window size: the **Mini / Normal / Full** buttons at the top. Mini is a small window that stays on top of Pocket Option and shows only the signal.
 
 Once connected, the app also:
 

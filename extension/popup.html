@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse Signals link</title>
+<style>
+body{margin:0;width:290px;background:#06222e;color:#e6f6fb;font:14px/1.45 system-ui,"Segoe UI",sans-serif}
+main{padding:12px 14px}
+h1{font-size:16px;margin:0 0 8px}
+p{margin:6px 0}
+.mute{color:#8fb3c1;font-size:12px}
+.ok{color:#22d39a}.bad{color:#ff4d6d}
+button{font:inherit;font-weight:600;color:#e6f6fb;background:#0f3b4e;border:1px solid #1a4a5e;border-radius:8px;min-height:34px;padding:0 12px;margin-top:8px;cursor:pointer}
+button:focus-visible{outline:2px solid #ff2e7e;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pulse Signals link</h1>
+  <p id="app">Checking the app…</p>
+  <p id="sess" class="mute"></p>
+  <p id="pair" class="mute"></p>
+  <button id="again">Send session again</button>
+  <p class="mute">Keep the Pocket Option tab open. Your session only goes to the Pulse app on this PC.</p>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

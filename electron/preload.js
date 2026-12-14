@@ -1,7 +1,7 @@
-// Gives the page a small, fixed set of Pocket Option controls. The page can never read the session back.
+// Gives the page a small, fixed set of Pocket Option and window controls. The page can never read the session back.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = ['po:status', 'po:ticks', 'po:assets', 'po:history', 'po:deals'];
+const CHANNELS = ['po:status', 'po:ticks', 'po:assets', 'po:history', 'po:deals', 'po:captured', 'po:viewAsset'];
 
 contextBridge.exposeInMainWorld('poBridge', {
   hasSaved: () => ipcRenderer.invoke('po:hasSaved'),
@@ -10,5 +10,7 @@ contextBridge.exposeInMainWorld('poBridge', {
   disconnect: () => ipcRenderer.invoke('po:disconnect'),
   forget: () => ipcRenderer.invoke('po:forget'),
   setAsset: a => ipcRenderer.invoke('po:asset', String(a || '')),
+  openLogin: () => ipcRenderer.invoke('po:openLogin'),
+  winMode: m => ipcRenderer.invoke('win:mode', String(m || 'normal')),
   on: (ch, cb) => { if (CHANNELS.includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d)); }
 });
