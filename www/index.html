@@ -152,6 +152,7 @@ header h1{margin:0;font-size:30px;line-height:1.05}
       <div style="margin-top:10px" class="small mute">Signal strength <b id="strv">0</b>/100 (not a win chance)</div>
       <div class="bar"><i id="strbar"></i></div>
       <div id="athr"></div>
+      <div id="brain" class="small mute"></div>
       <div id="count" style="margin-top:10px">&nbsp;</div>
       <div class="row">
         <button id="now">Analyse now</button>
@@ -250,11 +251,12 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="compactChk"> Compact layout</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoThr"> Auto signal strength (recommended)</label>
   </div>
+  <div class="row"><button id="resetLearn">Reset learning</button><span class="small mute" style="align-self:center">Forgets what the app has learned and starts again from the original weights.</span></div>
   <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.3</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.4</p>
 </main>
 
 <script>
@@ -292,7 +294,7 @@ function analyze(tr,now,H){
   if((R>85&&score>0)||(R<15&&score<0)){score*=0.5;notes.push('Over-stretched (RSI '+R.toFixed(0)+') — strength halved')}
   if(tps<0.5){score*=0.6;notes.push('Thin trading — strength reduced')}
   const lean=x=>x>0.15?1:x<-0.15?-1:0;
-  return{ready:true,dir:score>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(score))*100),score,p,vel,acc,zv,za,ofi,ze,rsi:R,tps,L,notes,
+  return{ready:true,f:[Math.tanh(zv/1.5),ofi,Math.tanh(ze),Math.tanh(za/1.5),(R-50)/50],thin:tps<0.5,dir:score>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(score))*100),score,p,vel,acc,zv,za,ofi,ze,rsi:R,tps,L,notes,
     reasons:[
       {k:'Velocity ('+L+'s)',v:(zv>=0?'+':'')+zv.toFixed(2)+'σ',l:lean(Math.tanh(zv/1.5))},
       {k:'Order flow',v:(ofi*100).toFixed(0)+'% '+(ofi>=0?'buyers':'sellers'),l:lean(ofi)},
@@ -346,7 +348,7 @@ let shadows=[],lastShadow=0,AT={t:55,state:'learning',n:0};
 const thrNow=()=>S.autoThr?AT.t:S.thr;
 function wilsonLow(w,n,z){if(!n)return 0;const p=w/n,z2=z*z;return(p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/(1+z2/n)}
 function computeAT(){
-  const all=(stats.sh||[]).filter(x=>x.H===S.H);
+  const mt=useLearned()?'L':'F';const all=(stats.sh||[]).filter(x=>x.H===S.H&&(x.m||'F')===mt);
   const mine=all.filter(x=>x.a===curAsset());
   const data=mine.length>=40?mine:all;
   const be=1/(1+S.payout/100);
@@ -360,7 +362,7 @@ function computeAT(){
   if(best)AT={t:best.t,state:'edge',n:best.n,wr:best.wr,be,total:data.length};
   else if(data.length>=80)AT={t:Math.min(75,Math.max(65,bestAny?bestAny.t:65)),state:'noedge',n:data.length,wr:bestAny?bestAny.wr:null,be,total:data.length};
   else AT={t:data.length>=20?60:55,state:'learning',n:data.length,be,total:data.length};
-  renderAT();
+  renderAT();renderBrain();
 }
 function renderAT(){
   const el=$('athr');
@@ -369,19 +371,55 @@ function renderAT(){
   else if(AT.state==='noedge'){el.className='bad';el.textContent='Auto strength '+AT.t+' · no strength level beats break-even ('+(AT.be*100).toFixed(0)+'%) after '+AT.total+' practice calls — demo only'}
   else{el.className='mute';el.textContent='Auto strength '+AT.t+' · learning this expiry ('+AT.n+' practice calls, needs 20+ at a level)'}
 }
+// ---- learning: an online logistic model per expiry, trained on every practice call's outcome
+const FIXW=[0.35,0.30,0.20,0.15,0];
+const sig=z=>1/(1+Math.exp(-z));
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+function model(){stats.models=stats.models||{};return stats.models[S.H]||(stats.models[S.H]={w:FIXW.map(x=>x*2),b:0,n:0,hl:[],hf:[]})}
+// Switch only when the learned weights are clearly better: compare the calls where the two disagree (sign test, z >= 2.5).
+function edgeZ(M){let a=0,c=0;for(let i=0;i<M.hl.length;i++){if(M.hl[i]&&!M.hf[i])a++;else if(M.hf[i]&&!M.hl[i])c++}return a+c?(a-c)/Math.sqrt(a+c):0}
+function useLearned(){const M=(stats.models||{})[S.H];return !!(M&&M.n>=100&&M.hl.length>=100&&avg(M.hl)>=0.53&&edgeZ(M)>=2.5)}
+function learn(f,y,H){
+  stats.models=stats.models||{};const M=stats.models[H]||(stats.models[H]={w:FIXW.map(x=>x*2),b:0,n:0,hl:[],hf:[]});
+  // score both on this call before learning from it, so the comparison is always on unseen results
+  const p=sig(M.b+M.w.reduce((s,w,i)=>s+w*f[i],0)),fs=FIXW.reduce((s,w,i)=>s+w*f[i],0);
+  M.hl.push((p>=0.5)===(y===1)?1:0);M.hf.push((fs>=0)===(y===1)?1:0);
+  if(M.hl.length>150){M.hl.shift();M.hf.shift()}
+  const lr=0.05,l2=0.002,err=y-p;
+  M.w=M.w.map((w,i)=>w+lr*(err*f[i]-l2*w));M.b+=lr*err*0.5;M.n++;
+}
+function applyLearned(a){
+  if(!a.ready||!useLearned())return Object.assign(a,{m:'F'});
+  const M=stats.models[S.H];let p=sig(M.b+M.w.reduce((s,w,i)=>s+w*a.f[i],0));
+  let sc=(2*p-1)*2.5;if(a.thin)sc*=0.6;
+  return Object.assign(a,{m:'L',score:sc,dir:sc>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(sc))*100),notes:a.notes.filter(n=>!/RSI/.test(n)).concat(['Using learned weights'])});
+}
+const getA=now=>applyLearned(analyze(trades,now,S.H));
+function renderBrain(){
+  const M=(stats.models||{})[S.H],el=$('brain');
+  if(!M||!M.n){el.textContent='Learning: no results yet for '+expLabel(S.H)+' — it learns from every practice call';return}
+  const L=avg(M.hl)*100,F=avg(M.hf)*100,names=['velocity','flow','trend','accel','RSI'];
+  const top=M.w.map((w,i)=>[Math.abs(w),names[i],w]).sort((a,b)=>b[0]-a[0]).slice(0,2).map(x=>x[1]+(x[2]<0?' (reversed)':'')).join(' & ');
+  el.textContent=useLearned()?`Learned weights in use for ${expLabel(S.H)}: right ${L.toFixed(0)}% vs ${F.toFixed(0)}% for the original on the last ${M.hl.length} calls · leans on ${top}`
+    :M.n<100?`Learning ${expLabel(S.H)}: ${M.n}/100 results so far · leaning towards ${top}`
+    :L>F?`Learned weights not proven better yet for ${expLabel(S.H)} (learned ${L.toFixed(0)}% vs original ${F.toFixed(0)}% right) — keeps learning`:`Original weights still better for ${expLabel(S.H)} (${F.toFixed(0)}% vs learned ${L.toFixed(0)}% right) — keeps learning`;
+}
+window.__pulseTest={learn:(f,y)=>learn(f,y,S.H),useLearned,renderBrain,computeAT};
+$('resetLearn').addEventListener('click',()=>{stats.models={};stats.sh=[];store.set('stats',stats);computeAT();renderBrain()});
 function runShadows(a,now){
   // one new practice call every half-expiry (at least 5s), scored exactly like a real signal
   if(a&&a.ready&&now-lastShadow>=Math.max(5,S.H/2)*1000&&shadows.length<4){
-    lastShadow=now;const te=now+S.delay*1000;shadows.push({s:a.strength,dir:a.dir,H:S.H,a:curAsset(),te,tx:te+S.H*1000,entry:null});
+    lastShadow=now;const te=now+S.delay*1000;shadows.push({s:a.strength,dir:a.dir,H:S.H,a:curAsset(),m:a.m,f:a.f,te,tx:te+S.H*1000,entry:null});
   }
   for(const x of shadows){
     if(x.entry==null&&now>=x.te)x.entry=priceAt(trades,x.te);
     if(x.entry!=null&&now>=x.tx+400&&!x.done){x.done=true;
       const lastT=trades.length?trades[trades.length-1].t:0;
       if(lastT<x.tx-3000)continue;
-      const r=resolve(x.dir,x.entry,priceAt(trades,x.tx));if(r==='tie')continue;
-      stats.sh=stats.sh||[];stats.sh.push({s:x.s,H:x.H,a:x.a,r:r==='win'?1:0});if(stats.sh.length>1500)stats.sh.splice(0,stats.sh.length-1500);
-      store.set('stats',stats);computeAT();
+      const ex=priceAt(trades,x.tx);if(ex===x.entry)continue;
+      const r=resolve(x.dir,x.entry,ex);learn(x.f,ex>x.entry?1:0,x.H);
+      stats.sh=stats.sh||[];stats.sh.push({s:x.s,H:x.H,a:x.a,m:x.m,r:r==='win'?1:0});if(stats.sh.length>1500)stats.sh.splice(0,stats.sh.length-1500);
+      store.set('stats',stats);computeAT();renderBrain();
     }
   }
   shadows=shadows.filter(x=>!x.done&&now<x.tx+15000);
@@ -540,8 +578,8 @@ let wl=null;
 async function keepAwake(on){try{if(on&&!wl&&navigator.wakeLock&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}else if(!on&&wl){await wl.release();wl=null}}catch(e){}}
 function renderAuto(){keepAwake(S.auto);$('auto').textContent='Auto signals: '+(S.auto?'on':'off');$('auto').classList.toggle('on',S.auto)}
 renderAuto();
-$('now').addEventListener('click',()=>{if(pending)return;const a=analyze(trades,nowT(),S.H);if(!a.ready){$('sigline').textContent=a.why;return}if(a.strength>=thrNow())issue(a);else{showWait(a,'No clear edge right now — skip this one.')}});
-$('resetStats').addEventListener('click',()=>{stats={w:0,l:0,t:0,b:{},tw:0,tl:0,tt:0,sh:[]};computeAT();hist=hist.filter(h=>!h.res);store.set('stats',stats);store.set('hist',hist);renderStats();renderHist()});
+$('now').addEventListener('click',()=>{if(pending)return;const a=getA(nowT());if(!a.ready){$('sigline').textContent=a.why;return}if(a.strength>=thrNow())issue(a);else{showWait(a,'No clear edge right now — skip this one.')}});
+$('resetStats').addEventListener('click',()=>{stats={w:0,l:0,t:0,b:{},tw:0,tl:0,tt:0,sh:stats.sh||[],models:stats.models||{}};computeAT();hist=hist.filter(h=>!h.res);store.set('stats',stats);store.set('hist',hist);renderStats();renderHist()});
 ['bstart','bstake','btarget'].forEach(id=>$(id).addEventListener('change',()=>{bank.start=Math.max(1,+$('bstart').value||10);bank.stake=Math.max(0.1,+$('bstake').value||1);bank.target=Math.max(1,+$('btarget').value||200);store.set('bank',bank);renderBank()}));
 $('bstart').value=bank.start;$('bstake').value=bank.stake;$('btarget').value=bank.target;
 $('resetBank').addEventListener('click',()=>{bank.bal=bank.start;store.set('bank',bank);renderBank()});
@@ -618,7 +656,7 @@ function tick(){
   if(deals.size){checkDeals();renderDeals()}
   if(!gotAny)shadows=[];
   if(!gotAny)return;
-  const a=analyze(trades,now,S.H);lastA=a;
+  const a=getA(now);lastA=a;
   runShadows(a,now);
   if(a.ready){
     $('gp').textContent=fp(a.p);$('gtps').textContent=a.tps.toFixed(1)+(S.src==='po'?' ticks/s':' trades/s');
