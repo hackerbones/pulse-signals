@@ -62,6 +62,7 @@ ipcMain.handle('po:forget', () => {
 ipcMain.handle('po:asset', (_e, a) => {
   if (/^[#A-Za-z0-9_.\-]{2,40}$/.test(a)) po.setAsset(a);
 });
+ipcMain.handle('po:watch', (_e, list) => { if (Array.isArray(list)) po.setWatch(list.map(String)); });
 
 // ---- built-in Pocket Option window: log in there and the session is picked up by itself
 ipcMain.handle('po:openLogin', async () => {
@@ -101,7 +102,7 @@ ipcMain.handle('win:mode', (_e, mode) => {
   if (mode === 'mini') {
     if (win.isMaximized()) win.unmaximize();
     win.setAlwaysOnTop(true, 'floating');
-    win.setSize(400, 620);
+    win.setSize(380, 700);
   } else if (mode === 'max') {
     win.setAlwaysOnTop(false);
     win.maximize();

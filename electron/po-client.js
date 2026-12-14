@@ -17,7 +17,7 @@ class POClient extends EventEmitter {
   constructor() {
     super();
     this.ws = null; this.ssid = null; this.asset = null; this.stopped = true;
-    this.authed = false; this.pendingBin = null; this.offset = null; this.idx = 0; this.fails = 0;
+    this.authed = false; this.pendingBin = null; this.offset = null; this.idx = 0; this.fails = 0; this.watch = new Set();
   }
 
   // Accepts the whole 42["auth",{...}] message copied from the browser.
@@ -51,6 +51,16 @@ class POClient extends EventEmitter {
   setAsset(a) {
     this.asset = a;
     if (this.authed) this._subscribe();
+  }
+
+  // Extra pairs to stream at the same time (used by auto-pick to compare markets).
+  setWatch(list) {
+    const next = new Set((list || []).filter(a => typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)).slice(0, 8));
+    if (this.authed) {
+      for (const a of this.watch) if (!next.has(a) && a !== this.asset) this._send('42' + JSON.stringify(['unSubscribeSymbol', a]));
+      for (const a of next) if (!this.watch.has(a)) this._send('42' + JSON.stringify(['subscribeSymbol', a]));
+    }
+    this.watch = next;
   }
 
   _open() {
@@ -111,6 +121,7 @@ class POClient extends EventEmitter {
     this._send('42["updateOpenedDeals"]');
     this.dealT = setInterval(() => this._send('42["updateOpenedDeals"]'), 3000);
     this._subscribe();
+    for (const a of this.watch) this._send('42' + JSON.stringify(['subscribeSymbol', a]));
   }
 
   _subscribe() {
@@ -160,11 +171,14 @@ class POClient extends EventEmitter {
     if (ev === 'successcloseOrder' && d && Array.isArray(d.deals)) return this._deals('closed', d.deals);
     if (ev === 'updateClosedDeals' && Array.isArray(d)) return this._deals('closed', d);
     if (ev === 'updateStream' && Array.isArray(d)) {
-      const ticks = [];
+      const by = new Map();
       for (const it of d) {
-        if (Array.isArray(it) && it[0] === this.asset && Number(it[2]) > 0) ticks.push([this._time(it[1]), Number(it[2])]);
+        if (!Array.isArray(it) || !(Number(it[2]) > 0)) continue;
+        if (it[0] !== this.asset && !this.watch.has(it[0])) continue;
+        if (!by.has(it[0])) by.set(it[0], []);
+        by.get(it[0]).push([this._time(it[1]), Number(it[2])]);
       }
-      if (ticks.length) this.emit('ticks', { asset: this.asset, ticks });
+      for (const [asset, ticks] of by) this.emit('ticks', { asset, ticks });
     } else if (ev === 'updateAssets' && Array.isArray(d)) {
       const list = [];
       for (const it of d) {

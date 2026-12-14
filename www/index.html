@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Anton&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#06222e;--panel:#0b3141;--line:#1a4a5e;--ink:#e6f6fb;--mute:#8fb3c1;--up:#22d39a;--down:#ff4d6d;--wait:#ffc24d;--acc:#ff2e7e}
 *{box-sizing:border-box;min-width:0}
@@ -54,13 +54,19 @@ header{gap:8px}
 .wm{display:inline-flex;gap:2px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .wm button{min-height:26px!important;font-size:12px!important;padding:0 8px!important;border:0;border-radius:0!important;background:transparent;color:var(--mute)}
 .wm button.sel{background:var(--ink);color:var(--bg)}
-body.mini main>section:not(#sigpanel),body.mini main>details,body.mini main>p,body.mini #best,body.mini .reasons,body.mini #brain{display:none!important}
+body.mini main>section:not(#ov),body.mini main>details,body.mini main>p{display:none!important}
+#ov{display:none}body.mini #ov{display:block}
+body.mini header h1,body.mini #hs,body.mini #tzlabel{display:none}body.mini header{align-items:center}body.mini #clock{font-size:15px!important}
+body.mini main{padding:4px 6px 8px}
 body.mini #sigcard{grid-template-columns:minmax(0,1fr)!important}
 body.mini h1{font-size:16px}body.mini #hs{font-size:12px}
 #hs{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;color:var(--ink);text-decoration:none;font-size:14px;line-height:1.3}
 #hs:empty{display:none}#hs span{white-space:nowrap}#hs .m{color:var(--mute)}#hs .w{color:var(--up)}#hs .l{color:var(--down)}
 body.compact #hs{font-size:13px}
 #athr{font-size:13px;margin-top:6px}#athr.ok{color:var(--up)}#athr.bad{color:var(--wait)}
+#apBtn.on,#ovpick.on{background:var(--up);color:#06222e}
+#best .sc{flex:none;white-space:nowrap;background:#0f3b4e;border-radius:8px;padding:5px 9px}
+#best .sc.cur{outline:1px solid var(--up)}#best .sc .ok{color:var(--up)}#best .sc .lo{color:var(--down)}
 #mytrades{margin-top:10px;display:grid;gap:6px}
 #mytrades .dl{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;background:#0f3b4e;border-radius:10px;padding:7px 10px;font-size:14px;border-left:4px solid var(--mute)}
 #mytrades .dl.up{border-left-color:var(--up)}#mytrades .dl.down{border-left-color:var(--down)}
@@ -154,6 +160,46 @@ header h1{margin:0;font-size:30px;line-height:1.05}
 .chips button{min-width:52px;padding:0 10px}
 .chips button.sel{background:var(--ink);color:var(--bg)}
 </style>
+<style>
+#ov{--c:var(--wait);background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--c) 22%,transparent),transparent 60%),#0a1c26;border:1px solid color-mix(in srgb,var(--c) 45%,var(--line));border-radius:16px;padding:12px;margin-top:6px;box-shadow:0 0 0 1px #0005,0 18px 40px #0008}
+#ov.up{--c:var(--up)}#ov.down{--c:var(--down)}
+.ovh{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute)}
+.ovh b{color:var(--ink);font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:.02em}
+.ovlive{display:inline-flex;align-items:center;gap:5px}.ovlive i{width:7px;height:7px;border-radius:50%;background:var(--down)}.ovlive.on i{background:var(--up);box-shadow:0 0 8px var(--up)}
+#ovdir{font-family:Anton,"Space Grotesk",Impact,sans-serif;font-size:clamp(64px,24vw,104px);line-height:.95;text-align:center;color:var(--c);text-shadow:0 0 24px color-mix(in srgb,var(--c) 55%,transparent);margin:10px 0 4px;letter-spacing:.02em}
+#ovsub{text-align:center;font-size:13px;color:var(--mute);min-height:20px}
+.ovgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+.ovbox{background:#0f2b38;border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+.ovbox small{display:block;font-size:11px;color:var(--mute)}
+.ovbox b{font-family:"Space Grotesk",Inter,sans-serif;font-size:22px;line-height:1.15}
+.ovbox span{font-size:12px;color:var(--mute);margin-left:4px}
+.ovbox em{float:right;font-style:normal;font-size:11px;font-weight:700;color:var(--c)}
+.ovbar{height:6px;border-radius:3px;background:#0b2230;margin-top:5px;overflow:hidden}.ovbar i{display:block;height:100%;width:0;background:var(--c)}
+.ovpos{color:var(--up)!important}.ovneg{color:var(--down)!important}
+#ovscan{width:100%;min-height:54px!important;margin-top:10px;font-size:18px!important;font-weight:700;border-radius:12px!important;background:linear-gradient(180deg,#2ee6b0,#14b98a);color:#052419;border:0}
+#ovscan:disabled{opacity:.6}
+.ovfoot{display:flex;gap:6px;align-items:center;margin-top:8px}
+.ovfoot button{min-height:32px!important;font-size:13px!important}#ovauto.on{background:var(--up);color:#06222e}
+#ovnote{font-size:12px;color:var(--mute);flex:1;min-width:0}
+.ovdis{margin:8px 0 0;font-size:10px;color:var(--mute);text-align:center;letter-spacing:.04em}
+</style>
+<section id="ov" aria-live="polite">
+  <div class="ovh"><b>PULSE · SIGNAL</b><span class="ovlive" id="ovlive"><i></i>LIVE</span></div>
+  <div id="ovdir">WAIT</div>
+  <div id="ovsub"></div>
+  <div class="ovgrid">
+    <div class="ovbox"><small>Pair</small><b id="ovpair">—</b><span id="ovotc"></span></div>
+    <div class="ovbox"><small>Payout</small><b id="ovpay">—</b></div>
+    <div class="ovbox"><small>Strength</small><b id="ovstr">0</b><span>/100</span><em id="ovlvl">LOW</em><div class="ovbar"><i id="ovbar"></i></div></div>
+    <div class="ovbox"><small>Trade time</small><b id="ovexp">—</b><span id="ovcount"></span></div>
+    <div class="ovbox"><small>Stake</small><b id="ovstake">—</b><span id="ovprofit"></span></div>
+    <div class="ovbox"><small>Session</small><b id="ovwl">0W 0L</b><span id="ovpl"></span></div>
+  </div>
+  <button id="ovscan" type="button">Scan now</button>
+  <div class="ovfoot"><button id="ovauto" type="button">Auto: off</button><button id="ovpick" type="button">Auto-pick</button><span id="ovnote"></span></div>
+  <p class="ovdis">NOT A TRADING RECOMMENDATION · PRACTISE ON DEMO</p>
+</section>
+
 <section class="panel" id="sigpanel">
   <div class="qbar">
     <div class="pick" id="pick">
@@ -166,9 +212,11 @@ header h1{margin:0;font-size:30px;line-height:1.05}
       </div>
       <select id="asset" aria-label="Asset" hidden></select>
     </div>
+    <button id="apBtn" type="button" title="Let the app watch the best-paying pairs and move to the one that's winning">Auto-pick</button>
     <div class="chips" id="chips" aria-label="Expiry"></div>
   </div>
   <div id="best"></div>
+  <div id="picknote" class="small mute" style="margin:-6px 0 10px" hidden></div>
   <div id="sigcard">
     <div>
       <p id="dir" class="wait">WAIT</p>
@@ -284,7 +332,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.6</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.7</p>
 </main>
 
 <script>
@@ -342,7 +390,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -489,28 +537,131 @@ $('pickBtn').addEventListener('click',()=>openPick($('pickPanel').hidden));
 $('pickTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;pickCat=b.dataset.c;renderPick()});
 $('pickQ').addEventListener('input',renderPick);
 $('pickNoOtc').addEventListener('change',e=>{S.noOtc=e.target.checked;saveS();renderPick()});
-$('pickList').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;
+$('pickList').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(S.autoPick){S.autoPick=false;pickNote='';startScan()}
   if(S.src==='po')S.poAsset=b.dataset.a;else S.asset=b.dataset.a;saveS();openPick(false);$('pickQ').value='';renderAssets();startFeed()});
 document.addEventListener('click',e=>{if(!$('pickPanel').hidden&&!e.composedPath().includes($('pick')))openPick(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pickPanel').hidden){openPick(false);$('pickBtn').focus()}});
-function runShadows(a,now){
-  // one new practice call every half-expiry (at least 5s), scored exactly like a real signal
-  if(a&&a.ready&&now-lastShadow>=Math.max(5,S.H/2)*1000&&shadows.length<4){
-    lastShadow=now;const te=now+S.delay*1000;shadows.push({s:a.strength,dir:a.dir,H:S.H,a:curAsset(),m:a.m,f:a.f,g:gateOf(a)?0:1,te,tx:te+S.H*1000,entry:null});
+const focusHold={last:0};
+function runShadows(a,now){shadows=practice(shadows,trades,a,curAsset(),now,focusHold)}
+// one new practice call every half-expiry (at least 5s) on a pair's data, scored exactly like a real signal
+function practice(list,buf,a,asset,now,hold){
+  if(a&&a.ready&&now-hold.last>=Math.max(5,S.H/2)*1000&&list.length<4){
+    hold.last=now;const te=now+S.delay*1000;list.push({s:a.strength,dir:a.dir,H:S.H,a:asset,m:a.m,f:a.f,g:gateOf(a)?0:1,te,tx:te+S.H*1000,entry:null});
   }
-  for(const x of shadows){
-    if(x.entry==null&&now>=x.te)x.entry=priceAt(trades,x.te);
+  for(const x of list){
+    if(x.entry==null&&now>=x.te)x.entry=priceAt(buf,x.te);
     if(x.entry!=null&&now>=x.tx+400&&!x.done){x.done=true;
-      const lastT=trades.length?trades[trades.length-1].t:0;
+      const lastT=buf.length?buf[buf.length-1].t:0;
       if(lastT<x.tx-3000)continue;
-      const ex=priceAt(trades,x.tx);if(ex===x.entry)continue;
+      const ex=priceAt(buf,x.tx);if(ex===x.entry)continue;
       const r=resolve(x.dir,x.entry,ex);learn(x.f,ex>x.entry?1:0,x.H);
       stats.sh=stats.sh||[];stats.sh.push({s:x.s,H:x.H,a:x.a,m:x.m,g:x.g,r:r==='win'?1:0});if(stats.sh.length>1500)stats.sh.splice(0,stats.sh.length-1500);
       store.set('stats',stats);computeAT();renderBrain();
     }
   }
-  shadows=shadows.filter(x=>!x.done&&now<x.tx+15000);
+  return list.filter(x=>!x.done&&now<x.tx+15000);
 }
+// ---- auto-pick: watch the best-paying pairs at once, move to the one that's really winning
+let scan=new Map(),scanWS=null,lastPickSwitch=0,pickNote='';
+function candidates(){
+  if(S.src==='po')return poAssets.filter(a=>a.payout>=70&&!(S.noOtc&&a.otc)).sort((a,b)=>b.payout-a.payout).slice(0,6).map(a=>a.asset);
+  return BIN.map(x=>x[0]);
+}
+const payoutOf=a=>{if(S.src==='po'){const x=poAssets.find(z=>z.asset===a);if(x&&x.payout)return x.payout}return S.payout};
+function stopScan(){if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}if(PO&&PO.setWatch)PO.setWatch([]).catch(()=>{});scan.clear()}
+function startScan(){
+  if(!S.autoPick){stopScan();return}
+  const c=candidates().filter(a=>a!==curAsset());
+  const keep=new Map();for(const a of c)keep.set(a,scan.get(a)||{buf:[],lastP:null,lastB:true,sh:[],hold:{last:0},a:null});
+  scan=keep;
+  if(S.src==='po'){if(PO&&PO.setWatch)PO.setWatch(c).catch(()=>{});return}
+  if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}
+  if(!c.length)return;
+  try{scanWS=new WebSocket(HOSTS[0].replace('/ws/','/stream?streams=')+c.map(a=>a+'@aggTrade').join('/'));
+    scanWS.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}const d=m&&m.data;if(!d||d.p==null||!d.s)return;scanTick(d.s.toLowerCase(),+d.T,+d.p,+d.q,!d.m)};
+    scanWS.onclose=()=>{scanWS=null;if(S.autoPick&&S.src==='binance')setTimeout(()=>{if(!scanWS&&S.autoPick)startScan()},3000)}}catch(e){}
+}
+function scanTick(asset,t,p,q,b){
+  const x=scan.get(asset);if(!x)return;
+  if(b===undefined){b=x.lastP==null?true:p>x.lastP?true:p<x.lastP?false:x.lastB;q=1}
+  x.lastP=p;x.lastB=b;
+  if(x.buf.length&&t<x.buf[x.buf.length-1].t)t=x.buf[x.buf.length-1].t;
+  x.buf.push({t,p,q,b});
+  if(x.buf.length>200&&x.buf[0].t<t-16*60e3){const cut=t-15*60e3;let i=0;while(i<x.buf.length&&x.buf[i].t<cut)i++;x.buf.splice(0,i)}
+}
+function pairScore(asset){
+  const be=1/(1+payoutOf(asset)/100),d=(stats.sh||[]).filter(x=>x.H===S.H&&x.a===asset&&x.g!==0);
+  let best=null;
+  for(let t=30;t<=85;t+=5){const e=d.filter(x=>x.s>=t),n=e.length;if(n<20)continue;const w=e.reduce((k,x)=>k+x.r,0),m=wilsonLow(w,n,1)-be;if(!best||m>best.m)best={t,n,wr:w/n,m}}
+  return{asset,be,n:d.length,best,payout:payoutOf(asset)};
+}
+function isLive(a,now){const b=a===curAsset()?trades:(scan.get(a)||{}).buf||[];return b.length>0&&b[b.length-1].t>now-10000}
+function scanLoop(){
+  if(!S.autoPick)return;
+  const now=nowT();
+  for(const [asset,x] of scan){if(x.buf.length<20)continue;x.a=applyLearned(analyze(x.buf,now,S.H));x.sh=practice(x.sh,x.buf,x.a,asset,now,x.hold)}
+}
+function autoPick(){
+  if(!S.autoPick||pending)return;
+  if([...deals.values()].some(o=>o.state!=='done'&&o.asset===curAsset()))return;
+  const now=nowT();if(now-lastPickSwitch<120000)return;
+  const all=[curAsset(),...scan.keys()].map(pairScore).filter(s=>isLive(s.asset,now));
+  if(all.length<2)return;
+  const cur=all.find(s=>s.asset===curAsset());
+  const proven=all.filter(s=>s.best&&s.best.m>0).sort((a,b)=>b.best.m-a.best.m);
+  let target,why;
+  if(proven.length){target=proven[0];why=(target.best.wr*100).toFixed(0)+'% wins vs '+(target.be*100).toFixed(0)+'% break-even over '+target.best.n+' practice calls'}
+  else{target=all.slice().sort((a,b)=>b.payout-a.payout)[0];why='highest payout ('+target.payout+'%) while it learns which pair wins'}
+  if(!target||target.asset===curAsset())return;
+  if(cur&&cur.best&&cur.best.m>0&&(!target.best||target.best.m<cur.best.m+0.02))return;
+  if(cur&&!proven.length&&cur.payout>=target.payout)return;
+  switchTo(target.asset,'Auto-picked '+dispName(target.asset)+': '+why);
+}
+function switchTo(asset,note){
+  const x=scan.get(asset),seed=x?x.buf.slice():[],seedSh=x?x.sh:[],old=curAsset(),oldBuf=trades.slice();
+  lastPickSwitch=nowT();
+  if(S.src==='po')S.poAsset=asset;else S.asset=asset;saveS();renderAssets();startFeed();
+  if(seed.length){trades=seed;lastTickP=seed[seed.length-1].p;shadows=seedSh}   // carry the live data across: no warm-up
+  const o=scan.get(old);if(o&&!o.buf.length){o.buf=oldBuf;o.lastP=oldBuf.length?oldBuf[oldBuf.length-1].p:null}
+  pickNote=note;renderScan();
+}
+function renderScan(){
+  const n=$('picknote');n.hidden=!S.autoPick;n.textContent=S.autoPick?(pickNote||'Auto-pick is watching '+(scan.size+1)+' pairs and will move to the one that wins most.'):'';
+  $('apBtn').classList.toggle('on',!!S.autoPick);$('apBtn').textContent=S.autoPick?'Auto-pick on':'Auto-pick';
+  if(!S.autoPick){renderBest();return}
+  const now=nowT();
+  $('best').innerHTML=[curAsset(),...scan.keys()].map(a=>{const s=pairScore(a),live=isLive(a,now);
+    const st=!live?'<span class="mute">waiting for prices</span>':s.best?`<span class="${s.best.m>0?'ok':'lo'}">${(s.best.wr*100).toFixed(0)}% (${s.best.n})</span>`:`<span class="mute">learning ${s.n}</span>`;
+    return`<span class="sc ${a===curAsset()?'cur':''}">${esc(dispName(a))} · ${esc(s.payout)}% · ${st}</span>`}).join('');
+}
+function renderOverlay(){
+  if(!document.body.classList.contains('mini'))return;
+  const dir=$('dir').className,txt=$('dir').textContent.replace(/[▲▼]/g,'').trim();
+  $('ov').className=dir==='up'?'up':dir==='down'?'down':'';
+  $('ovdir').textContent=txt||'WAIT';
+  const d=$('done');$('ovsub').textContent=d.className?$('donet').textContent:$('sigline').textContent;
+  $('ovlive').classList.toggle('on',$('dot').classList.contains('on'));
+  const it=pickItems().find(x=>x.asset===curAsset());
+  $('ovpair').textContent=it?it.label.replace(/ OTC$/i,''):dispName(curAsset()).replace(/ OTC$/i,'');$('ovotc').textContent=(it?it.otc:/_otc$/i.test(curAsset()))?'OTC':'';
+  $('ovpay').textContent=S.payout+'%';
+  const s=+$('strv').textContent||0,t=thrNow();$('ovstr').textContent=s;$('ovbar').style.width=s+'%';
+  $('ovlvl').textContent=s>=t?'HIGH':s>=t*0.7?'MED':'LOW';
+  $('ovexp').textContent=expLabel(S.H);{const c=$('count').textContent,m=/Expires in (\d+)s/.exec(c);$('ovcount').textContent=!pending?'':m?m[1]+'s left':/Enter now/.test(c)?'enter now':''}
+  $('ovstake').textContent='$'+bank.stake.toFixed(2);$('ovprofit').textContent='+$'+(bank.stake*S.payout/100).toFixed(2);$('ovprofit').className='ovpos';
+  const an=acct.w+acct.l+acct.t;
+  if(S.src==='po'&&PO&&an){$('ovwl').textContent=acct.w+'W '+acct.l+'L';$('ovpl').textContent=money(acct.pl,acct.cur);$('ovpl').className=acct.pl>=0?'ovpos':'ovneg'}
+  else{$('ovwl').textContent=stats.w+'W '+stats.l+'L';const n=stats.w+stats.l;$('ovpl').textContent=n?(stats.w/n*100).toFixed(0)+'%':'';$('ovpl').className=''}
+  $('ovscan').disabled=!!pending;$('ovscan').textContent=pending?'Signal running…':'Scan now';
+  $('ovauto').textContent='Auto: '+(S.auto?'on':'off');$('ovauto').classList.toggle('on',!!S.auto);
+  $('ovpick').textContent=S.autoPick?'Auto-pick on':'Auto-pick';$('ovpick').classList.toggle('on',!!S.autoPick);
+  $('ovnote').textContent=S.autoPick&&pickNote?pickNote:$('athr').textContent;
+}
+$('ovscan').addEventListener('click',()=>$('now').click());
+$('ovauto').addEventListener('click',()=>$('auto').click());
+$('ovpick').addEventListener('click',()=>$('apBtn').click());
+setInterval(renderOverlay,250);
+$('apBtn').addEventListener('click',()=>{S.autoPick=!S.autoPick;saveS();pickNote='';lastPickSwitch=S.autoPick?0:lastPickSwitch;startScan();renderScan()});
+setInterval(()=>{scanLoop();autoPick();if(S.autoPick)renderScan()},1000);
 $('delay').addEventListener('change',e=>{S.delay=Math.max(0,Math.min(10,+e.target.value||0));saveS()});
 $('payout').addEventListener('change',e=>{S.payout=Math.max(10,Math.min(100,+e.target.value||85));saveS();renderStats();renderBank();computeAT()});
 $('tz').addEventListener('change',e=>{S.tz=+e.target.value;saveS();$('tzlabel').textContent='UTC'+(S.tz>=0?'+':'')+S.tz;renderHist()});
@@ -529,7 +680,7 @@ function renderAssets(){
   $('golab').textContent=S.src==='po'?'Tick flow (up vs down ticks, estimated)':'Order flow (buyers vs sellers)';
 }
 function renderBest(){
-  const box=$('best');
+  const box=$('best');if(S.autoPick)return;
   if(S.src!=='po'||!poAssets.length){box.innerHTML='';return}
   const top=(otc)=>poAssets.filter(a=>!!a.otc===otc&&a.payout>0).sort((a,b)=>b.payout-a.payout).slice(0,3);
   const btn=a=>`<button data-a="${esc(a.asset)}" title="Break-even ${(100/(1+a.payout/100)).toFixed(1)}% wins">${esc(a.label)}${a.otc&&!/otc/i.test(a.label)?' OTC':''} · ${esc(a.payout)}%</button>`;
@@ -552,7 +703,7 @@ function renderPO(){
 function poNote(t,bad){const st=$('postatus');st.textContent=t;st.className='small '+(bad?'bad':'mute')}
 if(PO){
   PO.on('po:status',s=>{const was=poState;poState=s.state;poInfo=s;if(s.state==='live'&&was!=='live'&&S.src==='po'){PO.setAsset(S.poAsset);if(!gotAny)$('conn').textContent='Waiting for '+dispName(S.poAsset)+' prices…'}renderPO()});
-  PO.on('po:ticks',d=>{if(S.src!=='po'||d.asset!==S.poAsset)return;for(const x of d.ticks)poTick(x[0],x[1])});
+  PO.on('po:ticks',d=>{if(S.src!=='po')return;if(d.asset===S.poAsset){for(const x of d.ticks)poTick(x[0],x[1])}else for(const x of d.ticks)scanTick(d.asset,x[0],x[1])});
   PO.on('po:history',d=>{if(S.src!=='po'||d.asset!==S.poAsset||trades.length>100)return;
     const old=trades;trades=[];lastTickP=null;
     for(const x of d.ticks){const p=x[1],b=lastTickP==null?true:p>lastTickP?true:p<lastTickP?false:lastTickB;lastTickP=p;lastTickB=b;trades.push({t:x[0],p,q:1,b})}
@@ -566,10 +717,10 @@ if(PO){
   });
   PO.on('po:viewAsset',d=>{
     if(!S.follow||S.src!=='po'||!d||d.asset===S.poAsset||pending)return;
-    S.poAsset=d.asset;saveS();renderAssets();startFeed();poNote('Following '+dispName(d.asset)+' — picked in '+d.source+'.');
+    lastPickSwitch=nowT();S.poAsset=d.asset;saveS();renderAssets();startFeed();poNote('Following '+dispName(d.asset)+' — picked in '+d.source+'.');
   });
   if(PO.openLogin){$('poLogin').hidden=false;['poLogin','poLogin2'].forEach(id=>$(id).addEventListener('click',()=>PO.openLogin().catch(x=>poNote(cleanErr(x),true))))}else $('poLogin2').hidden=true;
-  PO.on('po:assets',list=>{poAssets=list.sort((a,b)=>(a.otc-b.otc)||((b.payout||0)-(a.payout||0))||a.label.localeCompare(b.label));if(S.src==='po')renderAssets()});
+  PO.on('po:assets',list=>{poAssets=list.sort((a,b)=>(a.otc-b.otc)||((b.payout||0)-(a.payout||0))||a.label.localeCompare(b.label));if(S.src==='po'){renderAssets();if(S.autoPick)startScan()}});
   $('src').addEventListener('change',e=>{S.src=e.target.value;saveS();renderAssets();renderPO();
     if(S.src==='po')PO.hasSaved().then(has=>{if(!has)poNote('Paste your session line below, then tap Save & connect.');else if(poState!=='live'&&poState!=='connecting')PO.connect().catch(x=>poNote(cleanErr(x),true))});
     startFeed()});
@@ -610,7 +761,7 @@ function onDeals(d){
     if(!o){o=Object.assign({},x,{state:'open'});deals.set(x.id,o);linkSignal(o);
       if(o.openT&&o.openT>appStart-5000){beep(o.dir==='up');
         // you opened a trade on another pair: follow it, so its live status and signals are for that pair
-        if(S.follow&&S.src==='po'&&o.asset!==S.poAsset&&!pending){S.poAsset=o.asset;saveS();renderAssets();startFeed();poNote('Switched to '+dispName(o.asset)+' — you opened a trade there.')}}}
+        if(S.follow&&S.src==='po'&&o.asset!==S.poAsset&&!pending){lastPickSwitch=nowT();S.poAsset=o.asset;saveS();renderAssets();startFeed();poNote('Switched to '+dispName(o.asset)+' — you opened a trade there.')}}}
     else if(o.state==='open'&&x.closeT)o.closeT=x.closeT;
   }
   renderDeals();
@@ -697,8 +848,8 @@ function stopBinance(){if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
 function startFeed(){
   if(pending)voidPending('feed restarted mid-trade');
   stopBinance();trades=[];gotAny=false;lastTickP=null;shadows=[];$('dot').classList.remove('on');computeAT();
-  if(S.src==='po'){if(PO)PO.setAsset(S.poAsset);$('conn').textContent=poState==='live'?'Waiting for '+dispName(S.poAsset)+' prices…':poMsg();return}
-  connectBinance();
+  if(S.src==='po'){if(PO)PO.setAsset(S.poAsset);$('conn').textContent=poState==='live'?'Waiting for '+dispName(S.poAsset)+' prices…':poMsg();startScan();return}
+  connectBinance();startScan();
 }
 function connectBinance(){
   if(S.src!=='binance')return;
@@ -835,7 +986,7 @@ new ResizeObserver(draw).observe(cv);
 
 // drop signals left pending from an earlier visit
 hist=hist.filter(h=>h.res);store.set('hist',hist);
-renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();setMode(S.mode||'normal',true);
+renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();setMode(S.mode||'normal',true);renderScan();
 if(PO&&S.src==='po')PO.hasSaved().then(has=>{if(has)PO.connect().catch(x=>poNote(cleanErr(x),true));else poNote('Paste your session line below, then tap Save & connect.')});
 setInterval(tick,250);setInterval(draw,1000);
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor){navigator.serviceWorker.register('sw.js').catch(()=>{})}
