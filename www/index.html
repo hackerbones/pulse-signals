@@ -76,6 +76,10 @@ body.compact #hs{font-size:13px}
 .hours .hb.good{background:var(--up)}.hours .hb.bad{background:var(--down)}
 .hours .hc.now .hb{outline:2px solid var(--ink)}
 .hours .hl{font-size:10px;color:var(--mute);text-align:center;height:13px;line-height:13px}
+#win{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
+#win th,#win td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}
+#win .pos{color:var(--up);font-weight:600}#win .neg{color:var(--down)}
+#win button{min-height:30px;font-size:13px;padding:0 10px}
 #mytrades{margin-top:10px;display:grid;gap:6px}
 #mytrades .dl{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;background:#0f3b4e;border-radius:10px;padding:7px 10px;font-size:14px;border-left:4px solid var(--mute)}
 #mytrades .dl.up{border-left-color:var(--up)}#mytrades .dl.down{border-left-color:var(--down)}
@@ -117,6 +121,7 @@ header h1{margin:0;font-size:30px;line-height:1.05}
   <div id="pobox" hidden>
     <div class="qbar">
       <button id="poLogin" hidden>Log in to Pocket Option</button>
+      <button id="poExt2" hidden>Open in my browser</button>
       <input id="ssid" type="password" autocomplete="off" spellcheck="false" placeholder='Paste the whole 42["auth",{"session":…}] line'>
       <button id="ssidSave">Save &amp; connect</button>
       <button id="poConn">Connect</button>
@@ -287,6 +292,9 @@ canvas{width:100%;height:200px;display:block;margin-top:12px}
   <div id="takenline" class="small" style="margin-top:4px"></div>
   <div id="acctline" class="small" style="margin-top:4px"></div>
   <div id="buckets" style="margin-top:8px"></div>
+  <h2 style="margin-top:14px">What's winning <span class="small mute">· practice calls on real prices</span></h2>
+  <div class="scroll"><table id="win" class="stack"><thead><tr><th>Pair</th><th>Expiry</th><th>Strategy</th><th>Wins</th><th>Calls</th><th>vs break-even</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="small mute" id="winnote"></div>
   <h2 style="margin-top:14px">Best hours to trade <span class="small mute" id="hrsub"></span></h2>
   <div id="hours" class="hours"></div>
   <div class="small mute" id="hrnote"></div>
@@ -331,6 +339,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
 <details class="panel" id="settings">
   <summary>Settings</summary>
   <div class="ctl">
+    <label>Strategy<select id="strat"><option value="auto">Auto — whichever is winning</option><option value="mom">Momentum (follow the move)</option><option value="rev">Snap-back (bet it reverses)</option><option value="brk">Breakout (range break)</option></select></label>
     <label>Custom expiry (seconds)<input id="custom" type="number" min="3" max="3600" inputmode="numeric" placeholder="e.g. 20"></label>
     <label>Min strength to signal: <b id="thrv">40</b><input id="thr" type="range" min="10" max="90" value="40" style="padding:0"></label>
     <label>Your reaction delay (s)<input id="delay" type="number" min="0" max="10" step="0.5" value="2"></label>
@@ -366,11 +375,11 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   </div>
   <div class="row"><button id="unlockDay">Unlock signals for today</button><span class="small mute" style="align-self:center">Only if you're sure — the daily loss limit is there to protect you.</span></div>
   <div class="row"><button id="resetLearn">Reset learning</button><span class="small mute" style="align-self:center">Forgets what the app has learned and starts again from the original weights.</span></div>
-  <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poLogin2">Open Pocket Option window</button><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
+  <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poLogin2">Open Pocket Option window</button><button id="poExt" hidden>Open in my browser</button><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.0.1</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.1</p>
 </main>
 
 <script>
@@ -405,13 +414,14 @@ function analyze(tr,now,H){
   const R=rsi(c,14);
   let score=0.35*Math.tanh(zv/1.5)+0.30*ofi+0.20*Math.tanh(ze)+0.15*Math.tanh(za/1.5);
   const zL=Math.log(p/c[0])/(sig*Math.sqrt(N));
+  let hi=-Infinity,lo=Infinity;for(const v of c){if(v>hi)hi=v;if(v<lo)lo=v}const pos=(p-lo)/((hi-lo)||1);
   const rr=r.slice(-L),mr=rr.reduce((a,b)=>a+b,0)/rr.length,volR=Math.sqrt(rr.reduce((a,b)=>a+(b-mr)**2,0)/rr.length)/sig;
   const cond=(sd===0||volR<0.25)?'flat':(Math.abs(zv)>3.5||volR>3)?'spike':null;
   const notes=[];
   if((R>85&&score>0)||(R<15&&score<0)){score*=0.5;notes.push('Over-stretched (RSI '+R.toFixed(0)+') — strength halved')}
   if(tps<0.5){score*=0.6;notes.push('Thin trading — strength reduced')}
   const lean=x=>x>0.15?1:x<-0.15?-1:0;
-  return{ready:true,zL,N,cond,f:[Math.tanh(zv/1.5),ofi,Math.tanh(ze),Math.tanh(za/1.5),(R-50)/50],thin:tps<0.5,dir:score>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(score))*100),score,p,vel,acc,zv,za,ofi,ze,rsi:R,tps,L,notes,
+  return{ready:true,zL,N,cond,pos,f:[Math.tanh(zv/1.5),ofi,Math.tanh(ze),Math.tanh(za/1.5),(R-50)/50],thin:tps<0.5,dir:score>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(score))*100),score,p,vel,acc,zv,za,ofi,ze,rsi:R,tps,L,notes,
     reasons:[
       {k:'Velocity ('+L+'s)',v:(zv>=0?'+':'')+zv.toFixed(2)+'σ',l:lean(Math.tanh(zv/1.5))},
       {k:'Order flow',v:(ofi*100).toFixed(0)+'% '+(ofi>=0?'buyers':'sellers'),l:lean(ofi)},
@@ -428,7 +438,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -466,21 +476,24 @@ $('chips').addEventListener('click',e=>{const h=+e.target.dataset.h;if(h){S.H=h;
 function replayNow(){if(trades.length>100)replay(curAsset(),trades.slice(),'recent');if(S.src==='binance')loadHistory(S.asset)}
 $('custom').addEventListener('change',e=>{const h=Math.round(+e.target.value);if(h>=3&&h<=3600){S.H=h;saveS();drawChips();shadows=[];computeAT()}});
 $('thr').addEventListener('input',e=>{S.thr=+e.target.value;$('thrv').textContent=S.thr;saveS();renderAT()});
+$('strat').value=S.strat||'auto';$('strat').addEventListener('change',e=>{S.strat=e.target.value;saveS();stratCache.clear();computeAT()});
 $('autoThr').checked=!!S.autoThr;$('thr').disabled=!!S.autoThr;
 $('autoThr').addEventListener('change',e=>{S.autoThr=e.target.checked;$('thr').disabled=S.autoThr;saveS();computeAT()});
 // ---- automatic strength: practice calls at every strength, then pick the lowest level that really beats break-even
 let shadows=[],lastShadow=0,AT={t:55,state:'learning',n:0};
 const thrNow=()=>S.autoThr?AT.t:S.thr;
+// Many strategy × expiry × strength combinations are tested, so "proven" needs a much stricter luck check than one test would.
+const PROOF_Z=3,PROOF_N=30;
 function wilsonLow(w,n,z){if(!n)return 0;const p=w/n,z2=z*z;return(p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/(1+z2/n)}
 function computeAT(){
-  const mt=useLearned()?'L':'F';const all=(stats.sh||[]).filter(x=>x.H===S.H&&(x.m||'F')===mt&&((!S.confirm&&!S.cond)||x.g!==0));
+  const st=chooseStrat(curAsset(),S.H),all=shFor(null,S.H,st);
   const mine=all.filter(x=>x.a===curAsset());
   const data=mine.length>=40?mine:all;
   const be=1/(1+S.payout/100);
   let best=null,bestAny=null;
   for(let t=30;t<=85;t+=5){
-    const d=data.filter(x=>x.s>=t),n=d.length;if(n<20)continue;
-    const w=d.reduce((k,x)=>k+x.r,0),lo=wilsonLow(w,n,1);
+    const d=data.filter(x=>x.s>=t),n=d.length;if(n<PROOF_N)continue;
+    const w=d.reduce((k,x)=>k+x.r,0),lo=wilsonLow(w,n,PROOF_Z);
     if(!bestAny||w/n>bestAny.wr)bestAny={t,n,wr:w/n};
     if(lo>be&&!best)best={t,n,wr:w/n};
   }
@@ -494,7 +507,7 @@ function renderAT(){
   if(!S.autoThr){el.className='mute';el.textContent='Manual strength: '+S.thr+' (auto is off in Settings)';return}
   if(AT.state==='edge'){el.className='ok';el.textContent='Auto strength '+AT.t+' · '+(AT.wr*100).toFixed(0)+'% wins at '+AT.t+'+ over '+AT.n+' practice calls (break-even '+(AT.be*100).toFixed(0)+'%)'}
   else if(AT.state==='noedge'){el.className='bad';el.textContent='Auto strength '+AT.t+' · no strength level beats break-even ('+(AT.be*100).toFixed(0)+'%) after '+AT.total+' practice calls — demo only'}
-  else{el.className='mute';el.textContent='Auto strength '+AT.t+' · learning this expiry ('+AT.n+' practice calls, needs 20+ at a level)'}
+  else{el.className='mute';el.textContent='Auto strength '+AT.t+' · learning this expiry ('+AT.n+' practice calls, needs '+PROOF_N+'+ at a level)'}
 }
 // ---- learning: an online logistic model per expiry, trained on every practice call's outcome
 const FIXW=[0.35,0.30,0.20,0.15,0];
@@ -503,7 +516,7 @@ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 function model(){stats.models=stats.models||{};return stats.models[S.H]||(stats.models[S.H]={w:FIXW.map(x=>x*2),b:0,n:0,hl:[],hf:[]})}
 // Switch only when the learned weights are clearly better: compare the calls where the two disagree (sign test, z >= 2.5).
 function edgeZ(M){let a=0,c=0;for(let i=0;i<M.hl.length;i++){if(M.hl[i]&&!M.hf[i])a++;else if(M.hf[i]&&!M.hl[i])c++}return a+c?(a-c)/Math.sqrt(a+c):0}
-function useLearned(){const M=(stats.models||{})[S.H];return !!(M&&M.n>=100&&M.hl.length>=100&&avg(M.hl)>=0.53&&edgeZ(M)>=2.5)}
+function useLearned(H){const M=(stats.models||{})[H||S.H];return !!(M&&M.n>=100&&M.hl.length>=100&&avg(M.hl)>=0.53&&edgeZ(M)>=2.5)}
 function learn(f,y,H){
   stats.models=stats.models||{};const M=stats.models[H]||(stats.models[H]={w:FIXW.map(x=>x*2),b:0,n:0,hl:[],hf:[]});
   // score both on this call before learning from it, so the comparison is always on unseen results
@@ -513,13 +526,47 @@ function learn(f,y,H){
   const lr=0.05,l2=0.002,err=y-p;
   M.w=M.w.map((w,i)=>w+lr*(err*f[i]-l2*w));M.b+=lr*err*0.5;M.n++;
 }
-function applyLearned(a){
-  if(!a.ready||!useLearned())return Object.assign(a,{m:'F'});
-  const M=stats.models[S.H];let p=sig(M.b+M.w.reduce((s,w,i)=>s+w*a.f[i],0));
+function applyLearned(a,H){
+  H=H||S.H;
+  if(!a.ready||!useLearned(H))return Object.assign(a,{m:'F'});
+  const M=stats.models[H];let p=sig(M.b+M.w.reduce((s,w,i)=>s+w*a.f[i],0));
   let sc=(2*p-1)*2.5;if(a.thin)sc*=0.6;
   return Object.assign(a,{m:'L',score:sc,dir:sc>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(sc))*100),notes:a.notes.filter(n=>!/RSI/.test(n)).concat(['Using learned weights'])});
 }
-const getA=now=>applyLearned(analyze(trades,now,S.H));
+// ---- strategies: each reads the same market measurements in its own way; practice calls decide which one wins where
+const STRATS={mom:'Momentum',rev:'Snap-back',brk:'Breakout'};
+const stratName=(st,learned)=>st==='mom'&&learned?'Learned mix':STRATS[st];
+function stratScores(a){
+  const mk=sc=>({dir:sc>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(sc))*100)});
+  const [,flow,,acc,rsi]=a.f;
+  let rv=-(0.55*Math.tanh(a.zv/1.2)+0.45*rsi);if(Math.abs(a.zv)<0.8)rv*=0.5;if(a.thin)rv*=0.6;   // stretched move → bet on the snap back
+  let bk=a.pos>=0.97?1:a.pos<=0.03?-1:0;bk*=(0.5+0.5*Math.abs(acc))*((bk>0)===(flow>0)?1:0.5);if(a.thin)bk*=0.6;   // fresh high/low of the window → bet it carries on
+  return{mom:mk(a.score),rev:mk(rv*1.4),brk:mk(bk)};
+}
+const gatesOn=()=>S.confirm||S.cond;
+function shFor(asset,H,st){
+  const lt=useLearned(H)?'L':'F';
+  return(stats.sh||[]).filter(x=>x.H===H&&(!asset||x.a===asset)&&(x.st||'mom')===st&&(st!=='mom'||(x.m||'F')===lt)&&(!gatesOn()||x.g!==0));
+}
+function edgeOf(d,payout){
+  const be=1/(1+payout/100);let best=null;
+  for(let t=30;t<=85;t+=5){const e=d.filter(x=>x.s>=t),n=e.length;if(n<PROOF_N)continue;const w=e.reduce((k,x)=>k+x.r,0),m=wilsonLow(w,n,PROOF_Z)-be;if(!best||m>best.m)best={t,n,wr:w/n,m}}
+  return{be,best,n:d.length};
+}
+const stratCache=new Map();
+function chooseStrat(asset,H){
+  if(S.strat&&S.strat!=='auto')return S.strat;
+  const key=asset+'|'+H,c=stratCache.get(key);if(c&&Date.now()-c.t<3000)return c.st;
+  let pick='mom',bm=0;
+  for(const st in STRATS){let d=shFor(asset,H,st);if(d.length<40)d=shFor(null,H,st);const e=edgeOf(d,payoutOf(asset));if(e.best&&e.best.m>bm){bm=e.best.m;pick=st}}
+  stratCache.set(key,{st:pick,t:Date.now()});return pick;
+}
+function withStrat(a,asset,H){
+  if(!a.ready)return a;
+  const ss=stratScores(a),st=chooseStrat(asset,H);
+  return Object.assign(a,{st,ss,dir:ss[st].dir,strength:ss[st].strength,reasons:[{k:'Strategy',v:stratName(st,a.m==='L')+(!S.strat||S.strat==='auto'?' (auto)':''),l:0}].concat(a.reasons)});
+}
+const getA=now=>withStrat(applyLearned(analyze(trades,now,S.H)),curAsset(),S.H);
 function renderBrain(){
   const M=(stats.models||{})[S.H],el=$('brain');
   if(!M||!M.n){el.textContent='Learning: no results yet for '+expLabel(S.H)+' — it learns from every practice call';return}
@@ -542,12 +589,12 @@ function gateOf(a){
 function provenOK(){
   if(!S.proven)return{ok:true};
   if(S.autoThr)return AT.state==='edge'?{ok:true}:{ok:false,msg:AT.state==='noedge'?'no strength level is beating break-even here yet':'still collecting practice results for this pair ('+AT.n+' so far)'};
-  const be=1/(1+S.payout/100),d=(stats.sh||[]).filter(x=>x.H===S.H&&x.s>=S.thr&&x.g!==0),w=d.reduce((k,x)=>k+x.r,0);
-  return d.length>=20&&wilsonLow(w,d.length,1)>be?{ok:true}:{ok:false,msg:'strength '+S.thr+' is not proven to beat break-even yet ('+d.length+' practice results)'};
+  const be=1/(1+S.payout/100),d=shFor(null,S.H,chooseStrat(curAsset(),S.H)).filter(x=>x.s>=S.thr),w=d.reduce((k,x)=>k+x.r,0);
+  return d.length>=PROOF_N&&wilsonLow(w,d.length,PROOF_Z)>be?{ok:true}:{ok:false,msg:'strength '+S.thr+' is not proven to beat break-even yet ('+d.length+' practice results)'};
 }
 const hourOf=t=>new Date(t+S.tz*3600e3).getUTCHours();
 function hourStats(){
-  let d=(stats.sh||[]).filter(x=>x.H===S.H&&x.t&&x.g!==0);
+  let d=shFor(null,S.H,chooseStrat(curAsset(),S.H)).filter(x=>x.t);
   const mine=d.filter(x=>x.a===curAsset());if(mine.length>=150)d=mine;
   const hs=Array.from({length:24},()=>({w:0,n:0}));
   for(const x of d){const k=hourOf(x.t);hs[k].n++;hs[k].w+=x.r}
@@ -603,35 +650,61 @@ $('pickList').addEventListener('click',e=>{const b=e.target.closest('button[data
   if(S.src==='po')S.poAsset=b.dataset.a;else S.asset=b.dataset.a;saveS();openPick(false);$('pickQ').value='';renderAssets();startFeed()});
 document.addEventListener('click',e=>{if(!$('pickPanel').hidden&&!e.composedPath().includes($('pick')))openPick(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pickPanel').hidden){openPick(false);$('pickBtn').focus()}});
-const focusHold={last:0};
-function trimSh(){if(stats.sh.length>8000)stats.sh.splice(0,stats.sh.length-8000)}
+const focusHold={};
+function renderWinning(){
+  const groups=new Map();
+  for(const x of stats.sh||[]){if(gatesOn()&&x.g===0)continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom')+((x.st||'mom')==='mom'&&x.m==='L'?'L':'');let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(x)}
+  const rows=[];
+  for(const [k,d] of groups){if(d.length<PROOF_N)continue;const [a,H,st0]=k.split('|'),st=st0.replace(/L$/,''),lrn=st0.endsWith('L');const e=edgeOf(d,payoutOf(a));if(e.best)rows.push({a,H:+H,st,lrn,e})}
+  rows.sort((x,y)=>y.e.best.m-x.e.best.m);
+  const total=(stats.sh||[]).length,pos=rows.filter(r=>r.e.best.m>0);
+  const can=a=>S.src==='po'?poAssets.some(z=>z.asset===a):BIN.some(z=>z[0]===a);
+  $('win').tBodies[0].innerHTML=rows.slice(0,8).map(r=>{const b=r.e.best,diff=(b.wr-r.e.be)*100;
+    return`<tr><td>${esc(dispName(r.a))}</td><td>${expLabel(r.H)}</td><td>${stratName(r.st,r.lrn)}</td><td>${(b.wr*100).toFixed(0)}% <span class="mute">(strength ${b.t}+)</span></td><td>${b.n}</td><td class="${b.m>0?'pos':'neg'}">${diff>=0?'+':''}${diff.toFixed(1)} pts${b.m>0?' · proven':''}</td><td>${can(r.a)?`<button data-a="${esc(r.a)}" data-h="${r.H}">Use</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">Not enough practice calls yet.</td></tr>';
+  $('winnote').textContent=total<60?'Fills in as practice calls come in — every pair, 3 strategies, '+testHs().map(expLabel).join(', ')+'.'
+    :pos.length?pos.length+' combination'+(pos.length>1?'s are':' is')+' proven above break-even so far. "Proven" means the win rate is above break-even even after allowing for luck.'
+    :'Nothing is proven above break-even yet after '+total+' practice results. Green numbers without "proven" can still be luck.';
+}
+$('win').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;
+  const a=b.dataset.a,H=+b.dataset.h;if(S.autoPick){S.autoPick=false;pickNote='';}
+  if(S.src==='po')S.poAsset=a;else S.asset=a;S.H=H;S.strat='auto';$('strat').value='auto';saveS();drawChips();renderAssets();startFeed();computeAT();renderScan();
+  $('sigpanel').scrollIntoView({behavior:'smooth',block:'start'})});
+setInterval(()=>{try{renderWinning()}catch(e){}},5000);
+function trimSh(){if(stats.sh.length>15000)stats.sh.splice(0,stats.sh.length-15000)}
+let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;store.set('stats',stats)},5000)}
+const testHs=()=>[...new Set([S.H,30,60,300,900])];
 // ---- history replay: practice calls on recent past prices, so there's evidence straight away
 const replayed=new Set();let replayBusy=0,replayMsg='';
 function setReplay(t){replayMsg=t;$('replay').textContent=t}
 function lastTimeAt(buf,t){let lo=0,hi=buf.length-1,ans=-1;while(lo<=hi){const m=(lo+hi)>>1;if(buf[m].t<=t){ans=m;lo=m+1}else hi=m-1}return ans<0?null:buf[ans].t}
 async function replay(asset,buf,label){
-  const key=asset+'|'+S.H+'|'+S.delay;if(replayed.has(key)||buf.length<100)return 0;replayed.add(key);
-  stats.hist=stats.hist||{};
-  const H=S.H,step=Math.max(5,H/2)*1000,lead=(S.delay+H)*1000;
-  const warm=Math.min(90,Math.max(20,4*H))*1000+1000;
-  let t=Math.max(buf[0].t+warm,(stats.hist[key]||0)+step),end=buf[buf.length-1].t-lead,n=0,k=0;
-  if(end<=t)return 0;
-  replayBusy++;setReplay('Replaying '+label+' history for '+dispName(asset)+'…');
-  stats.sh=stats.sh||[];
-  for(;t<=end;t+=step){
-    const a=applyLearned(analyze(buf,t,H));
-    if(a.ready){
-      const te=t+S.delay*1000,tx=te+H*1000,en=priceAt(buf,te),ex=priceAt(buf,tx),lt=lastTimeAt(buf,tx);
-      if(en!=null&&ex!=null&&ex!==en&&lt!=null&&lt>=tx-3000){
-        learn(a.f,ex>en?1:0,H);
-        stats.sh.push({s:a.strength,H,a:asset,m:a.m,g:gateOf(a)?0:1,t:te,h:1,r:resolve(a.dir,en,ex)==='win'?1:0});n++;
+  if(buf.length<100)return 0;
+  stats.hist=stats.hist||{};stats.sh=stats.sh||[];
+  let n=0,k=0,busy=false;
+  for(const H of testHs()){
+    const key=asset+'|'+H+'|'+S.delay;if(replayed.has(key))continue;replayed.add(key);
+    const step=Math.max(5,H/2)*1000,lead=(S.delay+H)*1000,warm=Math.min(90,Math.max(20,4*H))*1000+1000;
+    let t=Math.max(buf[0].t+warm,(stats.hist[key]||0)+step);const end=buf[buf.length-1].t-lead;
+    if(end<=t)continue;
+    if(!busy){busy=true;replayBusy++;setReplay('Replaying '+label+' history for '+dispName(asset)+'…')}
+    for(;t<=end;t+=step){
+      const a=applyLearned(analyze(buf,t,H),H);
+      if(a.ready){
+        const te=t+S.delay*1000,tx=te+H*1000,en=priceAt(buf,te),ex=priceAt(buf,tx),lt=lastTimeAt(buf,tx);
+        if(en!=null&&ex!=null&&ex!==en&&lt!=null&&lt>=tx-3000){
+          learn(a.f,ex>en?1:0,H);const ss=stratScores(a);
+          for(const st in ss)stats.sh.push({st,s:ss[st].strength,H,a:asset,m:st==='mom'?a.m:undefined,g:gateOf(Object.assign({},a,{dir:ss[st].dir}))?0:1,t:te,h:1,r:resolve(ss[st].dir,en,ex)==='win'?1:0});
+          n++;
+        }
       }
+      if(++k%40===0)await new Promise(r=>setTimeout(r,0));   // keep the screen responsive
     }
-    if(++k%40===0)await new Promise(r=>setTimeout(r,0));   // keep the screen responsive
+    stats.hist[key]=end;
   }
-  stats.hist[key]=end;trimSh();store.set('stats',stats);
-  replayBusy--;computeAT();renderBrain();renderStats();
-  setReplay(n?'Learned from '+n+' practice calls on the last '+Math.round((buf[buf.length-1].t-buf[0].t)/60000)+' min of '+dispName(asset)+' history.':'');
+  if(!busy)return 0;
+  trimSh();saveStats();stratCache.clear();
+  replayBusy--;computeAT();renderBrain();renderStats();renderWinning();
+  setReplay(n?'Tested 3 strategies on '+n+' moments across '+testHs().length+' expiries from the last '+Math.round((buf[buf.length-1].t-buf[0].t)/60000)+' min of '+dispName(asset)+' history.':'');
   return n;
 }
 // Binance: official 1-second history, including buyer/seller volume
@@ -650,36 +723,42 @@ async function binanceHistory(sym,secs){
 }
 async function loadHistory(asset){
   if(S.src==='po'){if(PO&&PO.requestHistory)PO.requestHistory(asset,7200).catch(()=>{});return}
-  const key='bin|'+asset+'|'+S.H;if(replayed.has(key+'|f'))return;replayed.add(key+'|f');
-  setReplay('Downloading 2 hours of '+dispName(asset)+' history…');
-  const hb=await binanceHistory(asset,7200);
+  const key='bin|'+asset;if(replayed.has(key+'|f'))return;replayed.add(key+'|f');
+  setReplay('Downloading 3 hours of '+dispName(asset)+' history…');
+  const hb=await binanceHistory(asset,10800);
   if(!hb.length){setReplay('');return}
   mergeHistory(asset,hb);
-  await replay(asset,hb,'2-hour');
+  await replay(asset,hb,'3-hour');
 }
 // put recent history in front of live data, so the indicators are warm at once
 function mergeHistory(asset,hb){
-  const recent=hb.filter(x=>x.t>hb[hb.length-1].t-15*60e3);
+  const recent=hb.filter(x=>x.t>hb[hb.length-1].t-35*60e3);
   if(asset===curAsset()){const first=trades.length?trades[0].t:Infinity;trades=recent.filter(x=>x.t<first).concat(trades);if(trades.length)lastTickP=trades[trades.length-1].p}
   else{const x=scan.get(asset);if(x){const first=x.buf.length?x.buf[0].t:Infinity;x.buf=recent.filter(y=>y.t<first).concat(x.buf)}}
 }
-function runShadows(a,now){shadows=practice(shadows,trades,a,curAsset(),now,focusHold)}
+function runShadows(a,now){shadows=practice(shadows,trades,curAsset(),now,focusHold)}
 // one new practice call every half-expiry (at least 5s) on a pair's data, scored exactly like a real signal
-function practice(list,buf,a,asset,now,hold){
-  if(a&&a.ready&&now-hold.last>=Math.max(5,S.H/2)*1000&&list.length<4){
-    hold.last=now;const te=now+S.delay*1000;list.push({s:a.strength,dir:a.dir,H:S.H,a:asset,m:a.m,f:a.f,g:gateOf(a)?0:1,te,tx:te+S.H*1000,entry:null});
+function practice(list,buf,asset,now,hold){
+  if(buf.length>=20)for(const H of testHs()){
+    if(now-(hold[H]||0)<Math.max(5,H/2)*1000||list.filter(x=>x.H===H).length>=4)continue;
+    const a=applyLearned(analyze(buf,now,H),H);if(!a.ready)continue;
+    hold[H]=now;const ss=stratScores(a),picks={};
+    for(const st in ss)picks[st]={s:ss[st].strength,dir:ss[st].dir,g:gateOf(Object.assign({},a,{dir:ss[st].dir}))?0:1};
+    const te=now+S.delay*1000;list.push({H,a:asset,m:a.m,f:a.f,picks,te,tx:te+H*1000,entry:null});
   }
+  let changed=false;
   for(const x of list){
     if(x.entry==null&&now>=x.te)x.entry=priceAt(buf,x.te);
     if(x.entry!=null&&now>=x.tx+400&&!x.done){x.done=true;
       const lastT=buf.length?buf[buf.length-1].t:0;
       if(lastT<x.tx-3000)continue;
       const ex=priceAt(buf,x.tx);if(ex===x.entry)continue;
-      const r=resolve(x.dir,x.entry,ex);learn(x.f,ex>x.entry?1:0,x.H);
-      stats.sh=stats.sh||[];stats.sh.push({s:x.s,H:x.H,a:x.a,m:x.m,g:x.g,t:x.te,r:r==='win'?1:0});trimSh();
-      store.set('stats',stats);computeAT();renderBrain();
+      learn(x.f,ex>x.entry?1:0,x.H);stats.sh=stats.sh||[];
+      for(const st in x.picks){const q=x.picks[st];stats.sh.push({st,s:q.s,H:x.H,a:x.a,m:st==='mom'?x.m:undefined,g:q.g,t:x.te,r:resolve(q.dir,x.entry,ex)==='win'?1:0})}
+      trimSh();changed=true;
     }
   }
+  if(changed){saveStats();stratCache.clear();computeAT();renderBrain()}
   return list.filter(x=>!x.done&&now<x.tx+15000);
 }
 // ---- auto-pick: watch the best-paying pairs at once, move to the one that's really winning
@@ -693,7 +772,7 @@ function stopScan(){if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}
 function startScan(){
   if(!S.autoPick){stopScan();return}
   const c=candidates().filter(a=>a!==curAsset());
-  const keep=new Map();for(const a of c)keep.set(a,scan.get(a)||{buf:[],lastP:null,lastB:true,sh:[],hold:{last:0},a:null});
+  const keep=new Map();for(const a of c)keep.set(a,scan.get(a)||{buf:[],lastP:null,lastB:true,sh:[],hold:{},a:null});
   scan=keep;
   if(S.src==='po'){if(PO&&PO.setWatch)PO.setWatch(c).catch(()=>{});if(poState==='live')c.forEach(a=>loadHistory(a));return}
   if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}
@@ -709,19 +788,18 @@ function scanTick(asset,t,p,q,b){
   x.lastP=p;x.lastB=b;
   if(x.buf.length&&t<x.buf[x.buf.length-1].t)t=x.buf[x.buf.length-1].t;
   x.buf.push({t,p,q,b});
-  if(x.buf.length>200&&x.buf[0].t<t-16*60e3){const cut=t-15*60e3;let i=0;while(i<x.buf.length&&x.buf[i].t<cut)i++;x.buf.splice(0,i)}
+  if(x.buf.length>80000||(x.buf.length>200&&x.buf[0].t<t-36*60e3)){const cut=t-35*60e3;let i=0;while(i<x.buf.length&&x.buf[i].t<cut)i++;x.buf.splice(0,i)}
 }
 function pairScore(asset){
-  const be=1/(1+payoutOf(asset)/100),d=(stats.sh||[]).filter(x=>x.H===S.H&&x.a===asset&&x.g!==0);
-  let best=null;
-  for(let t=30;t<=85;t+=5){const e=d.filter(x=>x.s>=t),n=e.length;if(n<20)continue;const w=e.reduce((k,x)=>k+x.r,0),m=wilsonLow(w,n,1)-be;if(!best||m>best.m)best={t,n,wr:w/n,m}}
-  return{asset,be,n:d.length,best,payout:payoutOf(asset)};
+  let best=null,n=0,be=1/(1+payoutOf(asset)/100);
+  for(const st in STRATS){const e=edgeOf(shFor(asset,S.H,st),payoutOf(asset));n=Math.max(n,e.n);if(e.best&&(!best||e.best.m>best.m))best=Object.assign({st},e.best)}
+  return{asset,be,n,best,payout:payoutOf(asset)};
 }
 function isLive(a,now){const b=a===curAsset()?trades:(scan.get(a)||{}).buf||[];return b.length>0&&b[b.length-1].t>now-10000}
 function scanLoop(){
   if(!S.autoPick)return;
   const now=nowT();
-  for(const [asset,x] of scan){if(x.buf.length<20)continue;x.a=applyLearned(analyze(x.buf,now,S.H));x.sh=practice(x.sh,x.buf,x.a,asset,now,x.hold)}
+  for(const [asset,x] of scan){if(x.buf.length<20)continue;x.sh=practice(x.sh,x.buf,asset,now,x.hold)}
 }
 function autoPick(){
   if(!S.autoPick||pending)return;
@@ -732,7 +810,7 @@ function autoPick(){
   const cur=all.find(s=>s.asset===curAsset());
   const proven=all.filter(s=>s.best&&s.best.m>0).sort((a,b)=>b.best.m-a.best.m);
   let target,why;
-  if(proven.length){target=proven[0];why=(target.best.wr*100).toFixed(0)+'% wins vs '+(target.be*100).toFixed(0)+'% break-even over '+target.best.n+' practice calls'}
+  if(proven.length){target=proven[0];why=STRATS[target.best.st]+' wins '+(target.best.wr*100).toFixed(0)+'% vs '+(target.be*100).toFixed(0)+'% break-even over '+target.best.n+' practice calls'}
   else{target=all.slice().sort((a,b)=>b.payout-a.payout)[0];why='highest payout ('+target.payout+'%) while it learns which pair wins'}
   if(!target||target.asset===curAsset())return;
   if(cur&&cur.best&&cur.best.m>0&&(!target.best||target.best.m<cur.best.m+0.02))return;
@@ -848,6 +926,8 @@ if(PO){
     if(!S.follow||S.src!=='po'||!d||d.asset===S.poAsset||pending)return;
     lastPickSwitch=nowT();S.poAsset=d.asset;saveS();renderAssets();startFeed();poNote('Following '+dispName(d.asset)+' — picked in '+d.source+'.');
   });
+  PO.on('po:winStatus',s=>{if(!s)return;if(s.state==='closed'){if(poState!=='live')poNote('Pocket Option window closed. Pulse keeps running.');else renderPO();return}poNote(s.msg,s.state==='error')});
+  if(PO.openExternal){['poExt','poExt2'].forEach(id=>{$(id).hidden=false;$(id).addEventListener('click',()=>{PO.openExternal().catch(()=>{});poNote('Opened Pocket Option in your browser. With the Brave extension installed, your session and pair still reach Pulse.')})})}
   if(PO.openLogin){$('poLogin').hidden=false;['poLogin','poLogin2'].forEach(id=>$(id).addEventListener('click',()=>PO.openLogin().catch(x=>poNote(cleanErr(x),true))))}else $('poLogin2').hidden=true;
   PO.on('po:assets',list=>{poAssets=list.sort((a,b)=>(a.otc-b.otc)||((b.payout||0)-(a.payout||0))||a.label.localeCompare(b.label));if(S.src==='po'){renderAssets();if(S.autoPick)startScan()}});
   $('src').addEventListener('change',e=>{S.src=e.target.value;saveS();renderAssets();renderPO();
@@ -1034,7 +1114,7 @@ function addTrade(t,p,q,b){
   if(!gotAny){gotAny=true;$('dot').classList.add('on');$('conn').textContent='Live: '+dispName(curAsset())+(S.src==='po'?' · Pocket Option'+(/_otc$/i.test(curAsset())?' (OTC, broker-priced)':''):' · Binance')}
   if(trades.length&&t<trades[trades.length-1].t)t=trades[trades.length-1].t;
   trades.push({t,p,q,b});
-  if(trades.length>20000||(trades.length>200&&trades[0].t<t-16*60e3)){const cut=t-15*60e3;let i=0;while(i<trades.length&&trades[i].t<cut)i++;trades.splice(0,i)}
+  if(trades.length>80000||(trades.length>200&&trades[0].t<t-36*60e3)){const cut=t-35*60e3;let i=0;while(i<trades.length&&trades[i].t<cut)i++;trades.splice(0,i)}
 }
 function poTick(t,p){const b=lastTickP==null?true:p>lastTickP?true:p<lastTickP?false:lastTickB;lastTickP=p;lastTickB=b;addTrade(t,p,1,b)}
 function stopBinance(){if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
@@ -1072,7 +1152,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.0.1';
+let APP_VERSION='2.1.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1105,11 +1185,11 @@ function notify(title,body){
 document.addEventListener('click',()=>{try{if(S.alerts&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}},{once:true});
 function issue(a){
   const t0=nowT(),te=t0+S.delay*1000,tx=te+S.H*1000;
-  pending={id:t0,asset:curAsset(),H:S.H,dir:a.dir,str:a.strength,t0,te,tx,entry:null,exit:null,res:null,taken:false};
+  pending={st:a.st,id:t0,asset:curAsset(),H:S.H,dir:a.dir,str:a.strength,t0,te,tx,entry:null,exit:null,res:null,taken:false};
   $('done').className='';doneUntil=0;
   hist.unshift(pending);hist=hist.slice(0,60);store.set('hist',hist);
-  lastSig=t0;beep(a.dir==='up');notify((a.dir==='up'?'BUY ▲ ':'SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H),'Strength '+a.strength+' · stake $'+stakeNow().toFixed(2)+' · enter now');
-  tgSend('sig',(a.dir==='up'?'🟢 BUY ▲ ':'🔴 SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H)+'\nStrength '+a.strength+' · payout '+S.payout+'% · stake $'+stakeNow().toFixed(2)+'\nEnter now — signal at '+fmt(t0)+' ('+tzLabel()+')');try{navigator.vibrate&&navigator.vibrate(a.dir==='up'?[120]:[120,80,120])}catch(e){}
+  lastSig=t0;beep(a.dir==='up');notify((a.dir==='up'?'BUY ▲ ':'SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H),(STRATS[a.st]||'')+' · strength '+a.strength+' · stake $'+stakeNow().toFixed(2)+' · enter now');
+  tgSend('sig',(a.dir==='up'?'🟢 BUY ▲ ':'🔴 SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H)+'\n'+(STRATS[a.st]||'Signal')+' · strength '+a.strength+' · payout '+S.payout+'% · stake $'+stakeNow().toFixed(2)+'\nEnter now — signal at '+fmt(t0)+' ('+tzLabel()+')');try{navigator.vibrate&&navigator.vibrate(a.dir==='up'?[120]:[120,80,120])}catch(e){}
   renderHist();renderTook();
 }
 function showWait(a,msg){$('dir').className='wait';$('dir').textContent='WAIT';$('sigline').textContent=msg;paintA(a)}
@@ -1228,7 +1308,7 @@ new ResizeObserver(draw).observe(cv);
 
 // drop signals left pending from an earlier visit
 hist=hist.filter(h=>h.res);store.set('hist',hist);
-renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();setMode(S.mode||'normal',true);renderScan();renderRisk();setInterval(renderRisk,15000);
+renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();renderWinning();setMode(S.mode||'normal',true);renderScan();renderRisk();setInterval(renderRisk,15000);
 if(PO&&S.src==='po')PO.hasSaved().then(has=>{if(has)PO.connect().catch(x=>poNote(cleanErr(x),true));else poNote('Paste your session line below, then tap Save & connect.')});
 setInterval(tick,250);setInterval(draw,1000);
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor){navigator.serviceWorker.register('sw.js').catch(()=>{})}
