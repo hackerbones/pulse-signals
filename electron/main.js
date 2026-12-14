@@ -98,6 +98,49 @@ ipcMain.handle('po:openLogin', async () => {
   poWin.loadURL('https://pocketoption.com/en/cabinet/demo-quick-high-low/');
 });
 
+// ---- Telegram alerts: the user's own bot sends signals and results to their phone
+const TG = process.env.TG_API_BASE || 'https://api.telegram.org';
+const tgFile = () => path.join(app.getPath('userData'), 'telegram.bin');
+let tg = null, tgQueue = Promise.resolve(), tgPending = 0;
+function tgLoad() { try { tg = fs.existsSync(tgFile()) ? JSON.parse(safeStorage.decryptString(fs.readFileSync(tgFile()))) : null; } catch (e) { tg = null; } return tg; }
+function tgSave() { if (tg) fs.writeFileSync(tgFile(), safeStorage.encryptString(JSON.stringify(tg))); }
+async function tgApi(token, method, body) {
+  const r = await fetch(TG + '/bot' + token + '/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) throw new Error(j.description || ('Telegram error ' + r.status));
+  return j.result;
+}
+ipcMain.handle('tg:status', () => { tgLoad(); return tg ? { bot: tg.bot, linked: !!tg.chatId, name: tg.name || '' } : null; });
+ipcMain.handle('tg:setToken', async (_e, token) => {
+  token = String(token || '').trim();
+  if (!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(token)) throw new Error("That doesn't look like a bot token. It looks like 123456789:ABC… — copy it from @BotFather.");
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption is not available, so the token was not saved.');
+  const me = await tgApi(token, 'getMe');
+  tg = { token, bot: me.username, chatId: null, name: '' }; tgSave();
+  return { bot: me.username };
+});
+// Link to whoever pressed Start on the bot (it's the user's own new bot, so that's them).
+ipcMain.handle('tg:link', async () => {
+  if (!tgLoad()) throw new Error('Save a bot token first.');
+  if (tg.chatId) return { linked: true, name: tg.name };
+  const ups = await tgApi(tg.token, 'getUpdates', { timeout: 0, allowed_updates: ['message'] });
+  const m = (ups || []).slice().reverse().find(u => u.message && u.message.chat && u.message.chat.type === 'private');
+  if (!m) return { linked: false };
+  tg.chatId = m.message.chat.id; tg.name = (m.message.from && m.message.from.first_name) || ''; tgSave();
+  await tgApi(tg.token, 'sendMessage', { chat_id: tg.chatId, text: 'Pulse Signals is linked. Signals and results from your PC will arrive here.' });
+  return { linked: true, name: tg.name };
+});
+ipcMain.handle('tg:send', (_e, text) => {
+  if (!tg) tgLoad();
+  if (!tg || !tg.chatId || tgPending > 20) return false;
+  tgPending++;
+  // one message at a time, spaced out to stay inside Telegram's limits
+  tgQueue = tgQueue.then(() => tgApi(tg.token, 'sendMessage', { chat_id: tg.chatId, text: String(text).slice(0, 3500), disable_web_page_preview: true }))
+    .catch(() => {}).then(() => new Promise(r => setTimeout(r, 1100))).finally(() => { tgPending--; });
+  return true;
+});
+ipcMain.handle('tg:forget', () => { tg = null; fs.rmSync(tgFile(), { force: true }); });
+
 // ---- window size: mini (small, on top), normal, maximised
 ipcMain.handle('win:mode', (_e, mode) => {
   if (!win || win.isDestroyed()) return;

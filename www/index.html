@@ -347,13 +347,29 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="confirmChk"> Must agree with the longer trend</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="condChk"> Skip flat or spiky markets</label>
   </div>
+  <div id="tgbox" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+    <h2 style="font-size:16px;margin:0 0 6px">Phone alerts (Telegram)</h2>
+    <ol class="small" id="tgsteps" style="margin:0 0 8px;padding-left:20px">
+      <li>In Telegram, open <b>@BotFather</b>, send <b>/newbot</b>, and pick any name and username.</li>
+      <li>Copy the token it gives you (it looks like <code>123456789:ABC…</code>) and paste it below.</li>
+      <li>Open your new bot in Telegram and tap <b>Start</b>. The app links to you by itself.</li>
+    </ol>
+    <div class="qbar" id="tgtokrow"><input id="tgtok" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your bot token" style="flex:1 1 240px"><button id="tgsave">Save token</button></div>
+    <div id="tgstat" class="small"></div>
+    <div class="row" id="tgopts" hidden>
+      <label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="tgSig"> Signals</label>
+      <label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="tgRes"> Trade results</label>
+      <label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="tgWarn"> Breaks &amp; limits</label>
+      <button id="tgtest">Send test</button><button id="tgforget">Remove</button>
+    </div>
+  </div>
   <div class="row"><button id="unlockDay">Unlock signals for today</button><span class="small mute" style="align-self:center">Only if you're sure — the daily loss limit is there to protect you.</span></div>
   <div class="row"><button id="resetLearn">Reset learning</button><span class="small mute" style="align-self:center">Forgets what the app has learned and starts again from the original weights.</span></div>
   <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poLogin2">Open Pocket Option window</button><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.8</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v1.9</p>
 </main>
 
 <script>
@@ -411,7 +427,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -851,6 +867,33 @@ function markTaken(s){
   if(s.res==='win'||s.res==='loss'||s.res==='tie'){stats.tw=stats.tw||0;stats.tl=stats.tl||0;stats.tt=stats.tt||0;stats[s.res==='win'?'tw':s.res==='loss'?'tl':'tt']++;store.set('stats',stats)}
   store.set('hist',hist);renderTook();renderHist();renderStats();
 }
+// ---- Telegram alerts (desktop app sends, your phone receives)
+let tgLinked=false,tgPoll=null;
+const tzLabel=()=>'UTC'+(S.tz>=0?'+':'')+S.tz;
+function tgSend(kind,text){if(!PO||!PO.tg||!tgLinked)return;const on={sig:S.tgSig,res:S.tgRes,warn:S.tgWarn,test:true}[kind];if(on)PO.tg.send(text).catch(()=>{})}
+async function tgRefresh(){
+  if(!PO||!PO.tg)return;$('tgbox').hidden=false;
+  let s=null;try{s=await PO.tg.status()}catch(e){}
+  tgLinked=!!(s&&s.linked);
+  $('tgtokrow').hidden=!!s;$('tgsteps').hidden=tgLinked;$('tgopts').hidden=!s;
+  $('tgstat').innerHTML=!s?'':tgLinked?'<span style="color:var(--up)">Linked to '+esc(s.name||'your chat')+' via @'+esc(s.bot)+'. Alerts go to your phone.</span>'
+    :'Bot @'+esc(s.bot)+' saved. Now open it in Telegram and tap <b>Start</b> — waiting for you…';
+  if(s&&!tgLinked)startTgPoll();
+}
+function startTgPoll(){
+  if(tgPoll)return;let n=0;
+  tgPoll=setInterval(async()=>{n++;
+    try{const r=await PO.tg.link();if(r&&r.linked){clearInterval(tgPoll);tgPoll=null;tgRefresh();return}}catch(e){$('tgstat').textContent=cleanErr(e)}
+    if(n>=60){clearInterval(tgPoll);tgPoll=null;$('tgstat').innerHTML='Still waiting for you to tap <b>Start</b> on the bot. <a href="#" id="tgretry">Check again</a>'}},3000);
+}
+if(PO&&PO.tg){
+  [['tgSig','tgSig'],['tgRes','tgRes'],['tgWarn','tgWarn']].forEach(([id,k])=>{$(id).checked=!!S[k];$(id).addEventListener('change',e=>{S[k]=e.target.checked;saveS()})});
+  $('tgsave').addEventListener('click',()=>{$('tgstat').textContent='Checking the token with Telegram…';PO.tg.setToken($('tgtok').value).then(()=>{$('tgtok').value='';tgRefresh()}).catch(e=>{$('tgstat').textContent=cleanErr(e)})});
+  $('tgtest').addEventListener('click',()=>{if(!tgLinked){$('tgstat').textContent='Tap Start on your bot in Telegram first.';return}tgSend('test','Test from Pulse Signals: phone alerts are working.');$('tgstat').innerHTML='<span style="color:var(--up)">Test sent — check Telegram on your phone.</span>'});
+  $('tgforget').addEventListener('click',()=>{PO.tg.forget().then(tgRefresh)});
+  $('tgstat').addEventListener('click',e=>{if(e.target.id==='tgretry'){e.preventDefault();startTgPoll();$('tgstat').textContent='Waiting for you to tap Start…'}});
+  tgRefresh();
+}
 // ---- money protection: stake advisor, losing-streak break, daily loss limit
 let acctBal=null,acctDemo=true;
 let risk=Object.assign({day:'',pl:0,streak:0,startBal:null,breakUntil:0,locked:false,unlocked:false},store.get('risk',{}));
@@ -869,8 +912,8 @@ function recordResult(res,pl){
   rollDay();
   risk.pl+=pl;
   if(res==='loss')risk.streak++;else if(res==='win')risk.streak=0;
-  if(res==='loss'&&risk.streak>=S.breakAfter){risk.breakUntil=Date.now()+15*60e3;notify('Take a 15-minute break',risk.streak+' losses in a row. Signals are paused for 15 minutes — don\'t chase it.')}
-  if(!risk.unlocked&&risk.pl<=-dayLimit()){risk.locked=true;notify('Daily loss limit reached','You are down '+money(risk.pl,'USD').slice(1)+' today. Signals are off until tomorrow.')}
+  if(res==='loss'&&risk.streak>=S.breakAfter){risk.breakUntil=Date.now()+15*60e3;tgSend('warn','⏸ Take a 15-minute break — '+risk.streak+' losses in a row. Signals are paused.');notify('Take a 15-minute break',risk.streak+' losses in a row. Signals are paused for 15 minutes — don\'t chase it.')}
+  if(!risk.unlocked&&risk.pl<=-dayLimit()){risk.locked=true;tgSend('warn','🛑 Daily loss limit reached — down '+money(risk.pl,'USD').slice(1)+' today. Signals are off until tomorrow.');notify('Daily loss limit reached','You are down '+money(risk.pl,'USD').slice(1)+' today. Signals are off until tomorrow.')}
   store.set('risk',risk);renderRisk();
 }
 function riskBlock(){
@@ -926,7 +969,7 @@ function finishDeal(o,src){
   if(o.close==null||o.open==null){o.res='unknown';renderDeals();return}
   o.res=o.close===o.open?'tie':((o.close>o.open)===(o.dir==='up'))?'win':'loss';
   o.pl=o.res==='win'?o.amount*o.pct/100:o.res==='loss'?-o.amount:0;
-  if(!o.closeT||o.closeT>=appStart-5000){acct[o.res==='win'?'w':o.res==='loss'?'l':'t']++;acct.pl+=o.pl;acct.demo=o.demo;acct.cur=o.currency;recordResult(o.res,o.pl);notify('Trade closed: '+(o.res==='win'?'WON':o.res==='loss'?'LOST':'TIE')+' '+money(o.pl,o.currency),dispName(o.asset)+' · '+(o.dir==='up'?'UP':'DOWN'))}
+  if(!o.closeT||o.closeT>=appStart-5000){acct[o.res==='win'?'w':o.res==='loss'?'l':'t']++;acct.pl+=o.pl;acct.demo=o.demo;acct.cur=o.currency;recordResult(o.res,o.pl);tgSend('res',(o.res==='win'?'✅ WON ':o.res==='loss'?'❌ LOST ':'➖ TIE ')+money(o.pl,o.currency)+' · '+dispName(o.asset)+' '+(o.dir==='up'?'UP':'DOWN')+'\nSession: '+acct.w+'W '+acct.l+'L · net '+money(acct.pl,acct.cur)+(o.src==='feed'?'\n(result read from the live price)':''));notify('Trade closed: '+(o.res==='win'?'WON':o.res==='loss'?'LOST':'TIE')+' '+money(o.pl,o.currency),dispName(o.asset)+' · '+(o.dir==='up'?'UP':'DOWN'))}
   showDealDone(o);renderStats();renderDeals();
 }
 function checkDeals(){
@@ -1028,7 +1071,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-const APP_VERSION='1.8.0';
+const APP_VERSION='1.9.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 async function checkUpdate(){
   if(!(PO||window.Capacitor))return;   // the web version updates itself
@@ -1047,7 +1090,8 @@ function issue(a){
   pending={id:t0,asset:curAsset(),H:S.H,dir:a.dir,str:a.strength,t0,te,tx,entry:null,exit:null,res:null,taken:false};
   $('done').className='';doneUntil=0;
   hist.unshift(pending);hist=hist.slice(0,60);store.set('hist',hist);
-  lastSig=t0;beep(a.dir==='up');notify((a.dir==='up'?'BUY ▲ ':'SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H),'Strength '+a.strength+' · stake $'+stakeNow().toFixed(2)+' · enter now');try{navigator.vibrate&&navigator.vibrate(a.dir==='up'?[120]:[120,80,120])}catch(e){}
+  lastSig=t0;beep(a.dir==='up');notify((a.dir==='up'?'BUY ▲ ':'SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H),'Strength '+a.strength+' · stake $'+stakeNow().toFixed(2)+' · enter now');
+  tgSend('sig',(a.dir==='up'?'🟢 BUY ▲ ':'🔴 SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H)+'\nStrength '+a.strength+' · payout '+S.payout+'% · stake $'+stakeNow().toFixed(2)+'\nEnter now — signal at '+fmt(t0)+' ('+tzLabel()+')');try{navigator.vibrate&&navigator.vibrate(a.dir==='up'?[120]:[120,80,120])}catch(e){}
   renderHist();renderTook();
 }
 function showWait(a,msg){$('dir').className='wait';$('dir').textContent='WAIT';$('sigline').textContent=msg;paintA(a)}
@@ -1069,6 +1113,7 @@ function settle(sig,now){
     sig.exit=priceAt(trades,sig.tx);sig.res=resolve(sig.dir,sig.entry,sig.exit);
     const k=bucketOf(sig.str);stats.b[k]=stats.b[k]||{w:0,l:0};
     if(sig.taken){stats.tw=stats.tw||0;stats.tl=stats.tl||0;stats.tt=stats.tt||0;if(sig.res==='win')stats.tw++;else if(sig.res==='loss')stats.tl++;else stats.tt++}
+    if(!(S.src==='po'&&PO))tgSend('res',(sig.res==='win'?'✅ Signal won ':sig.res==='loss'?'❌ Signal lost ':'➖ Signal tie ')+dispName(sig.asset)+' '+(sig.dir==='up'?'UP':'DOWN')+' · '+expLabel(sig.H));
     if(sig.taken&&!(S.src==='po'&&PO))recordResult(sig.res,sig.res==='win'?bank.stake*S.payout/100:sig.res==='loss'?-bank.stake:0);
     if(sig.res==='win'){stats.w++;stats.b[k].w++;bank.bal+=bank.stake*S.payout/100}
     else if(sig.res==='loss'){stats.l++;stats.b[k].l++;bank.bal-=bank.stake}

@@ -23,6 +23,8 @@ Three ways to connect — pick one:
 - **Brave extension:** download `Pulse-Extension.zip` from Releases, unzip it, open `brave://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped `extension` folder. Keep the Pulse app open, then open or reload Pocket Option in Brave — the session and the pair you pick are sent to the app on this PC (127.0.0.1 only).
 - **By hand:** F12 → Network → filter `socket.io`, click the connection → Messages, copy the sent line that starts with `42["auth",{"session":`, paste it in the app and tap **Save & connect**.
 
+Phone alerts (Telegram): in **Settings → Phone alerts**, follow the 3 steps (create a bot with @BotFather, paste its token, tap Start on the bot). Signals, trade results, breaks and the daily limit then arrive on your phone. The token is stored encrypted on the PC.
+
 Window size: the **Mini / Normal / Full** buttons at the top. Mini is a small window that stays on top of Pocket Option and shows only the signal.
 
 Once connected, the app also:

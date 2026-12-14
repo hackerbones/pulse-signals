@@ -14,5 +14,12 @@ contextBridge.exposeInMainWorld('poBridge', {
   requestHistory: (a, s) => ipcRenderer.invoke('po:historyReq', String(a || ''), Number(s) || 7200),
   openLogin: () => ipcRenderer.invoke('po:openLogin'),
   winMode: m => ipcRenderer.invoke('win:mode', String(m || 'normal')),
+  tg: {
+    status: () => ipcRenderer.invoke('tg:status'),
+    setToken: t => ipcRenderer.invoke('tg:setToken', String(t || '')),
+    link: () => ipcRenderer.invoke('tg:link'),
+    send: text => ipcRenderer.invoke('tg:send', String(text || '')),
+    forget: () => ipcRenderer.invoke('tg:forget')
+  },
   on: (ch, cb) => { if (CHANNELS.includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d)); }
 });
