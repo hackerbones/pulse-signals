@@ -1,0 +1,9 @@
+{
+  "appId": "com.hackerbones.pulse",
+  "appName": "Pulse Signals",
+  "webDir": "www",
+  "backgroundColor": "#06222e",
+  "android": {
+    "allowMixedContent": false
+  }
+}

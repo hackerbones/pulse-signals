@@ -1,0 +1,28 @@
+{
+  "name": "pulse-signals",
+  "version": "1.0.0",
+  "description": "Pulse Signals - live crypto signal tracker",
+  "author": "hackerbones",
+  "license": "MIT",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable --publish never",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android"
+  },
+  "devDependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.hackerbones.pulse",
+    "productName": "Pulse Signals",
+    "files": ["electron/**", "www/**", "package.json"],
+    "win": { "target": "portable", "icon": "www/icon-512.png" },
+    "portable": { "artifactName": "Pulse-Signals.exe" }
+  }
+}
