@@ -334,6 +334,7 @@ canvas{width:100%;height:200px;display:block;margin-top:12px}
   <div id="verdict" class="small" style="margin-top:8px"></div>
   <div id="takenline" class="small" style="margin-top:4px"></div>
   <div id="acctline" class="small" style="margin-top:4px"></div>
+  <div id="syncline" class="small" style="margin-top:4px"></div>
   <div id="buckets" style="margin-top:8px"></div>
   <h2 style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">What's winning <label class="small" style="display:flex;align-items:center;gap:6px;font-family:Inter,sans-serif;font-weight:400"><input type="checkbox" id="winNoOtc"> Hide OTC</label></h2>
   <div class="scroll"><table id="win" class="stack"><thead><tr><th>Pair</th><th>Expiry</th><th>Strategy</th><th>Wins</th><th>Calls</th><th>vs break-even</th><th></th></tr></thead><tbody></tbody></table></div>
@@ -407,6 +408,20 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="confirmChk"> Must agree with the longer trend</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="condChk"> Skip flat or spiky markets</label>
   </div>
+  <div id="syncbox" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+    <h2 style="font-size:16px;margin:0 0 6px">Sync PC and phone</h2>
+    <p class="small mute" style="margin:0 0 8px">Shares practice results between your devices through Supabase, so each one learns from everything the other has practised, and shows what your other device is doing. Your Pocket Option session never leaves the device.</p>
+    <div id="syncoff">
+      <div class="row" style="margin-top:0"><button id="syncNew" type="button">Create sync code</button></div>
+      <div class="qbar" style="margin-top:8px"><input id="syncIn" placeholder="Or type the code from your other device" autocomplete="off" spellcheck="false" autocapitalize="characters" style="flex:1 1 220px" aria-label="Sync code"><button id="syncJoin" type="button">Link</button></div>
+    </div>
+    <div id="syncon" hidden>
+      <div class="small">Sync code: <b id="syncCode" style="font-family:ui-monospace,Consolas,monospace;letter-spacing:.5px"></b> <button id="syncCopy" type="button" style="min-height:28px;font-size:12px;padding:0 8px">Copy</button></div>
+      <div class="small mute" style="margin-top:4px">Type this code into Pulse on your other device (Settings → Sync PC and phone → Link). Keep it private: anyone with it can see and add to your practice results.</div>
+      <div class="row"><button id="syncGo" type="button">Sync now</button><button id="syncStop" type="button">Unlink this device</button><button id="syncWipe" type="button">Delete synced data</button></div>
+    </div>
+    <div id="syncstat" class="small" style="margin-top:6px"></div>
+  </div>
   <div id="phonebox" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
     <h2 style="font-size:16px;margin:0 0 6px">Phone alerts</h2>
     <div class="row" style="margin-top:0;align-items:center"><span class="small mute">Send:</span>
@@ -444,7 +459,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.5.0</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.6.0</p>
 <nav id="tabbar" aria-label="Sections">
   <button type="button" data-tab="sig"><span class="badge"></span><svg viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>Signal</button>
   <button type="button" data-tab="res"><span class="badge"></span><svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="14"/><rect x="16" y="9" width="4" height="11"/></svg>Results</button>
@@ -660,7 +675,7 @@ function renderBrain(){
     :L>F?`Learned weights not proven better yet for ${expLabel(S.H)} (learned ${L.toFixed(0)}% vs original ${F.toFixed(0)}% right) — keeps learning`:`Original weights still better for ${expLabel(S.H)} (${F.toFixed(0)}% vs learned ${L.toFixed(0)}% right) — keeps learning`;
 }
 window.__pulseTest={learn:(f,y)=>learn(f,y,S.H),useLearned,renderBrain,computeAT};
-$('resetLearn').addEventListener('click',()=>{stats.models={};stats.sh=[];store.set('stats',stats);computeAT();renderBrain()});
+$('resetLearn').addEventListener('click',()=>{stats.models={};stats.sh=[];shKeys=new Set();store.set('stats',stats);computeAT();renderBrain()});
 // ---- filters that hold back weak signals
 function gateOf(a){
   if(!a.ready)return null;
@@ -765,7 +780,14 @@ $('win').addEventListener('click',e=>{const b=e.target.closest('button[data-a]')
   if(S.src==='po')S.poAsset=a;else S.asset=a;S.H=H;S.strat='auto';$('strat').value='auto';saveS();drawChips();renderAssets();startFeed();computeAT();renderScan();
   if(TABBED)setTab('sig');else $('sigpanel').scrollIntoView({behavior:'smooth',block:'start'})});
 setInterval(()=>{try{renderWinning()}catch(e){}},5000);
-function trimSh(){if(stats.sh.length>20000)stats.sh.splice(0,stats.sh.length-20000)}
+// one practice result per pair, expiry, strategy and time slot (a slot is half the expiry, at least 5s),
+// so history replay, live practice and a linked device never count the same moment twice
+function dkOf(x){return x.a+'|'+x.H+'|'+(x.st||'mom')+'|'+Math.floor(x.t/(Math.max(5,x.H/2)*1000))}
+let shKeys=new Set();
+function rebuildShKeys(){shKeys=new Set();const keep=[];for(const x of stats.sh||[]){const k=dkOf(x);if(shKeys.has(k))continue;shKeys.add(k);keep.push(x)}if(stats.sh&&keep.length!==stats.sh.length)stats.sh=keep}
+function addSh(x){stats.sh=stats.sh||[];const k=dkOf(x);if(shKeys.has(k))return false;shKeys.add(k);stats.sh.push(x);return true}
+function trimSh(){if(stats.sh.length>20000){stats.sh.splice(0,stats.sh.length-20000);rebuildShKeys()}}
+rebuildShKeys();
 let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;store.set('stats',stats)},5000)}
 const testHs=()=>[...new Set([S.H,30,60,300,900])];
 // ---- history replay: practice calls on recent past prices, so there's evidence straight away
@@ -788,7 +810,7 @@ async function replay(asset,buf,label){
         const te=t+S.delay*1000,tx=te+H*1000,en=priceAt(buf,te),ex=priceAt(buf,tx),lt=lastTimeAt(buf,tx);
         if(en!=null&&ex!=null&&ex!==en&&lt!=null&&lt>=tx-3000){
           learn(a.f,ex>en?1:0,H);const ss=stratScores(a);
-          for(const st in ss)stats.sh.push({st,s:ss[st].strength,H,a:asset,m:st==='mom'?a.m:undefined,g:gateOf(Object.assign({},a,{dir:ss[st].dir,st}))?0:1,t:te,h:1,r:resolve(ss[st].dir,en,ex)==='win'?1:0});
+          for(const st in ss)addSh({st,s:ss[st].strength,H,a:asset,m:st==='mom'?a.m:undefined,g:gateOf(Object.assign({},a,{dir:ss[st].dir,st}))?0:1,t:te,h:1,r:resolve(ss[st].dir,en,ex)==='win'?1:0});
           n++;
         }
       }
@@ -849,7 +871,7 @@ function practice(list,buf,asset,now,hold){
       if(lastT<x.tx-3000)continue;
       const ex=priceAt(buf,x.tx);if(ex===x.entry)continue;
       learn(x.f,ex>x.entry?1:0,x.H);stats.sh=stats.sh||[];
-      for(const st in x.picks){const q=x.picks[st];stats.sh.push({st,s:q.s,H:x.H,a:x.a,m:st==='mom'?x.m:undefined,g:q.g,t:x.te,r:resolve(q.dir,x.entry,ex)==='win'?1:0})}
+      for(const st in x.picks){const q=x.picks[st];addSh({st,s:q.s,H:x.H,a:x.a,m:st==='mom'?x.m:undefined,g:q.g,t:x.te,r:resolve(q.dir,x.entry,ex)==='win'?1:0})}
       trimSh();changed=true;
     }
   }
@@ -1284,7 +1306,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.5.0';
+let APP_VERSION='2.6.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1435,6 +1457,76 @@ function renderBank(){
 function renderHist(){
   $('hist').tBodies[0].innerHTML=hist.slice(0,S.compact?10:30).map(h=>`<tr><td>${fmt(h.t0)}</td><td>${esc(dispName(h.asset))}</td><td class="${h.dir==='up'?'win':'loss'}">${h.dir==='up'?'UP':'DOWN'}</td><td>${expLabel(h.H)}</td><td>${h.str}</td><td>${fp(h.entry)} → ${fp(h.exit)}</td><td class="${h.res==='win'?'win':h.res==='loss'?'loss':'pend'}">${h.res==='void'?'not scored':h.res||'pending'}${h.taken?' ✓':''}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">No signals yet.</td></tr>';
 }
+
+// ---- sync PC and phone through Supabase: practice results both ways, plus each device's status
+const SB_URL='https://femheuwkcatmtuajnxls.supabase.co',SB_KEY='sb_publishable_sxywzW53ODY8Z5j5jiBWXA_m85vrMlM';
+const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function randCode(n){const b=new Uint8Array(n);crypto.getRandomValues(b);return Array.from(b,x=>B32[x&31]).join('')}
+function normCode(v){return String(v||'').toUpperCase().replace(/0/g,'O').replace(/1/g,'I').replace(/8/g,'B').replace(/[^A-Z2-7]/g,'')}
+function showCode(c){return(c.match(/.{1,4}/g)||[]).join('-')}
+let SY=store.get('sync',{});
+if(!SY.dev||!/^[A-Za-z]+-[A-Z2-7]{4}$/.test(SY.dev)){SY.dev=(PO&&PO.mobile?'Phone':PO?'PC':'Web')+'-'+randCode(4);store.set('sync',SY)}
+let syncBusy=false,syncDevs=[],syncTotal=null,syncSkew=0;
+async function sbRpc(fn,body){
+  const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const t=await r.text();if(!r.ok){let m=t;try{m=JSON.parse(t).message||t}catch(e){}throw new Error(m||('HTTP '+r.status))}
+  return t?JSON.parse(t):null;
+}
+function syncErr(e){const m=String(e&&e.message||e);
+  if(/Failed to fetch|NetworkError|Load failed|network/i.test(m))return'Could not reach the sync server. Check the internet connection; Pulse tries again every minute.';
+  if(/Invalid sync code/.test(m))return'That sync code is not valid. It has 24 letters and numbers.';
+  if(/Sync is full/.test(m))return'The sync server is full. Ask for help.';
+  return'Sync problem: '+m.slice(0,140)}
+function packRec(x){return{st:x.st,s:x.s,H:x.H,a:x.a,m:x.m,g:x.g,t:x.t,r:x.r,h:x.h}}
+function unpackRec(o){if(!o||typeof o!=='object'||typeof o.a!=='string'||!(o.H>0)||!(o.t>0)||(o.r!==0&&o.r!==1))return null;if(o.st!=null&&!STRATS[o.st])return null;
+  const x={st:o.st||'mom',s:+o.s||0,H:+o.H,a:o.a,g:o.g===0?0:1,t:+o.t,r:o.r};if(o.m)x.m=o.m;if(o.h)x.h=1;return x}
+function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length}}
+async function syncNow(){
+  if(!SY.code||syncBusy||(typeof navigator!=='undefined'&&navigator.onLine===false&&SY.last))return;
+  syncBusy=true;renderSync();
+  try{
+    let sent=0;
+    for(let i=0;i<20;i++){                         // send what this device practised (1000 at a time)
+      const todo=(stats.sh||[]).filter(x=>!x.y).slice(0,1000);
+      await sbRpc('sync_push',{p_code:SY.code,p_device:SY.dev,p_info:syncInfo(),p_recs:todo.map(x=>({k:dkOf(x),r:packRec(x)}))});
+      todo.forEach(x=>x.y=1);sent+=todo.length;if(todo.length<1000)break;
+    }
+    let got=0,pages=0,res;
+    do{                                            // bring in what the other device practised
+      res=await sbRpc('sync_pull',{p_code:SY.code,p_after:SY.cur||0,p_lim:1000});
+      for(const row of res.rows||[]){const [id,dk,rec]=row;if(id>(SY.cur||0))SY.cur=id;if(shKeys.has(dk))continue;const x=unpackRec(rec);if(!x||dkOf(x)!==dk)continue;x.y=1;if(addSh(x))got++}
+      syncDevs=res.devices||[];syncTotal=res.total;if(res.now)syncSkew=res.now-Date.now();
+    }while((res.rows||[]).length>=1000&&++pages<40);
+    if(got){stats.sh.sort((a,b)=>a.t-b.t);trimSh();stratCache.clear();computeAT();renderBrain();renderWinning();if(TABBED&&curTab==='pairs')renderPairs()}
+    if(got||sent)saveStats();
+    SY.last=Date.now();SY.err='';SY.got=(SY.got||0)+got;store.set('sync',SY);
+  }catch(e){SY.err=syncErr(e);store.set('sync',SY)}
+  finally{syncBusy=false;renderSync()}
+}
+function agoTxt(ms){const s=Math.max(0,Math.round(ms/1000));return s<45?'just now':s<3600?Math.max(1,Math.round(s/60))+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago'}
+function renderSync(){
+  const on=!!SY.code;$('syncoff').hidden=on;$('syncon').hidden=!on;if(on)$('syncCode').textContent=showCode(SY.code);
+  const now=Date.now()+syncSkew,others=syncDevs.filter(d=>d.d!==SY.dev);
+  $('syncstat').innerHTML=!on?'':syncBusy&&!SY.last?'Syncing…':SY.err?'<span class="loss">'+esc(SY.err)+'</span>':
+    'Synced '+agoTxt(Date.now()-SY.last)+(syncTotal!=null?' · '+syncTotal.toLocaleString()+' practice calls shared':'')+(SY.got?' · '+SY.got.toLocaleString()+' brought in from your other device':'')+(others.length?'':' · <span class="pend">waiting for your other device to link</span>');
+  $('syncline').innerHTML=on&&others.length?others.map(d=>{const i=d.i||{},age=now-d.seen;
+    return'Linked <b>'+esc(i.n||'device')+'</b>: '+(age<3*60e3?'<span class="win">online</span>':'last seen '+agoTxt(age))+(i.a?' · '+esc(i.a)+(i.H?' '+esc(expLabel(i.H)):''):'')+' · Auto signals '+(i.auto?'on':'off')+(i.sh!=null?' · '+(+i.sh).toLocaleString()+' practice calls':'')}).join('<br>'):'';
+}
+function syncStart(code){SY.code=code;SY.cur=0;SY.got=0;SY.err='';SY.last=0;(stats.sh||[]).forEach(x=>{delete x.y});store.set('sync',SY);saveStats();renderSync();syncNow()}
+$('syncNew').addEventListener('click',()=>syncStart(randCode(24)));
+$('syncJoin').addEventListener('click',()=>{const c=normCode($('syncIn').value);
+  if(c.length<24){$('syncstat').innerHTML='<span class="loss">That code looks too short. It has 24 letters and numbers, like ABCD-EFGH-…</span>';return}
+  $('syncIn').value='';syncStart(c)});
+$('syncIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('syncJoin').click()});
+$('syncGo').addEventListener('click',()=>syncNow());
+$('syncCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(showCode(SY.code));$('syncCopy').textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('syncCode'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('syncCopy').textContent='Selected'}setTimeout(()=>$('syncCopy').textContent='Copy',2000)});
+$('syncStop').addEventListener('click',()=>{if(!confirm('Unlink this device? It keeps the practice results it already has.'))return;SY.code=null;SY.cur=0;SY.err='';syncDevs=[];syncTotal=null;store.set('sync',SY);renderSync()});
+$('syncWipe').addEventListener('click',async()=>{if(!confirm('Delete the shared practice results from the sync server for all linked devices? Each device keeps its own copy, and this device is unlinked.'))return;
+  try{await sbRpc('sync_wipe',{p_code:SY.code});SY.code=null;SY.cur=0;SY.err='';syncDevs=[];syncTotal=null;store.set('sync',SY);renderSync();$('syncstat').textContent='Synced data deleted.'}catch(e){$('syncstat').innerHTML='<span class="loss">'+esc(syncErr(e))+'</span>'}});
+setInterval(()=>{syncNow()},60000);setInterval(()=>{try{renderSync()}catch(e){}},20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&SY.code&&Date.now()-(SY.last||0)>20000)syncNow()});
+renderSync();setTimeout(()=>{syncNow()},3000);
+window.__pulseCheck=()=>{const sh=stats.sh||[];return{n:sh.length,dup:sh.length-new Set(sh.map(dkOf)).size,unsent:sh.filter(x=>!x.y).length,assets:[...new Set(sh.map(x=>x.a))],btc:sh.filter(x=>x.a==='BTCUSDT').length}};   // read-only, for testing
 
 // ---- phone layout: bottom tabs, reading tiles with small trend lines, pairs list
 const TABBED=!!((PO&&PO.mobile)||(window.matchMedia&&matchMedia('(max-width:700px) and (pointer:coarse)').matches));
