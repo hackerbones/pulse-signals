@@ -36,6 +36,11 @@ jobs:
             [ -f "$d/ic_launcher_foreground.png" ] && cp www/icon-192.png "$d/ic_launcher_foreground.png"
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+      - name: Add Pulse's native Pocket Option connection
+        run: |
+          cp android-extra/*.java android/app/src/main/java/com/hackerbones/pulse/
+          sed -i '0,/^dependencies {/s//dependencies {\n    implementation "com.squareup.okhttp3:okhttp:4.12.0"\n    implementation "androidx.security:security-crypto:1.1.0-alpha06"\n    implementation "androidx.webkit:webkit:$androidxWebkitVersion"/' android/app/build.gradle
+          grep -n "okhttp\|security-crypto\|webkit" android/app/build.gradle
       - run: npx cap sync android
       - name: Add a backup Maven Central mirror
         run: |
@@ -79,6 +84,7 @@ jobs:
   release:
     name: Publish downloads
     needs: [android, windows]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -105,6 +111,7 @@ jobs:
 
   web:
     name: Web app (GitHub Pages)
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     continue-on-error: true
     environment:
