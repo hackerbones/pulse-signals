@@ -1,5 +1,5 @@
 // Keeps the app shell available offline. Live prices always come from the network.
-const CACHE = 'pulse-v2';
+const CACHE = 'pulse-v3';
 const SHELL = ['./', 'index.html', 'po-mobile.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -21,8 +21,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     fetch(e.request)
       .then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
         return res;
       })
       .catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))

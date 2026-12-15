@@ -187,8 +187,14 @@
     }
   });
 
+  // ---- the screen: Full hides the phone's status and navigation bars; Mini, Full and Auto signals keep the screen on
+  var scr = { full: false, mode: false, auto: false };
+  function pushScreen() { return P.setScreen({ full: scr.full, keepOn: scr.mode || scr.auto }).catch(function () {}); }
+
   window.poBridge = {
     mobile: true,
+    winMode: function (m) { scr.full = m === 'max'; scr.mode = m === 'mini' || m === 'max'; return pushScreen(); },
+    screenOn: function (on) { scr.auto = !!on; return pushScreen(); },
     hasSaved: function () { return loadSaved().then(function (s) { return !!s; }); },
     save: function (raw) { var info = parse(raw); return P.saveSession({ session: String(raw).trim() }).then(function () { return { demo: info.demo }; }); },
     connect: function () { return loadSaved().then(function (s) { if (!s) throw new Error('No saved session yet.'); return start(s); }); },

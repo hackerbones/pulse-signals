@@ -5,7 +5,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -17,6 +20,11 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
 import androidx.webkit.WebViewCompat;
@@ -58,6 +66,8 @@ public class PoSocketPlugin extends Plugin {
     private WebSocket ws;
     private int gen = 0;
     private Dialog loginDialog;
+    private boolean fullScreen = false;
+    private static final int BG = Color.parseColor("#06222e");
 
     @Override
     public void load() {
@@ -65,6 +75,69 @@ public class PoSocketPlugin extends Plugin {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(12, TimeUnit.SECONDS)
             .build();
+        getActivity().runOnUiThread(this::setupScreen);
+    }
+
+    // ---- the screen: keep Pulse clear of the status bar, the navigation bar, the camera notch and the keyboard
+    // (Android 15 draws apps under those by default), and offer a real full-screen mode.
+    private static void fitInsets(View v, boolean margins) {
+        ViewCompat.setOnApplyWindowInsetsListener(v, (view, w) -> {
+            Insets bars = w.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = w.getInsets(WindowInsetsCompat.Type.ime());
+            int bottom = Math.max(bars.bottom, ime.bottom);
+            if (margins && view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+                if (p.leftMargin != bars.left || p.topMargin != bars.top || p.rightMargin != bars.right || p.bottomMargin != bottom) {
+                    p.leftMargin = bars.left; p.topMargin = bars.top; p.rightMargin = bars.right; p.bottomMargin = bottom;
+                    view.setLayoutParams(p);
+                }
+            } else {
+                view.setPadding(bars.left, bars.top, bars.right, bottom);
+            }
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(v);
+    }
+
+    private void setupScreen() {
+        try {
+            Window win = getActivity().getWindow();
+            WindowCompat.setDecorFitsSystemWindows(win, false);
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            win.getDecorView().setBackgroundColor(BG);
+            WindowInsetsControllerCompat ic = WindowCompat.getInsetsController(win, win.getDecorView());
+            ic.setAppearanceLightStatusBars(false);
+            ic.setAppearanceLightNavigationBars(false);
+            ic.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            fitInsets(getBridge().getWebView(), true);
+        } catch (Exception e) { /* keep the default layout */ }
+    }
+
+    private void applyFull() {
+        Window win = getActivity().getWindow();
+        WindowInsetsControllerCompat ic = WindowCompat.getInsetsController(win, win.getDecorView());
+        if (fullScreen) ic.hide(WindowInsetsCompat.Type.systemBars()); else ic.show(WindowInsetsCompat.Type.systemBars());
+    }
+
+    @PluginMethod
+    public void setScreen(PluginCall call) {
+        final boolean full = Boolean.TRUE.equals(call.getBoolean("full", false));
+        final boolean keepOn = Boolean.TRUE.equals(call.getBoolean("keepOn", false));
+        getActivity().runOnUiThread(() -> {
+            try {
+                fullScreen = full;
+                applyFull();
+                if (keepOn) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                call.resolve();
+            } catch (Exception e) { call.reject("Could not change the screen: " + e.getMessage()); }
+        });
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (fullScreen) getActivity().runOnUiThread(() -> { try { applyFull(); } catch (Exception e) { /* ignore */ } });
     }
 
     // ---- the connection
@@ -84,6 +157,8 @@ public class PoSocketPlugin extends Plugin {
             }
             @Override public void onMessage(WebSocket s, String text) {
                 if (my != gen) return;
+                // Answer the server's keep-alive here, so the connection survives while Android pauses the app's web layer.
+                if ("2".equals(text)) { s.send("3"); return; }
                 JSObject o = new JSObject(); o.put("data", text); o.put("bin", false);
                 notifyListeners("message", o);
             }
@@ -156,7 +231,7 @@ public class PoSocketPlugin extends Plugin {
     public void openLogin(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (loginDialog != null && loginDialog.isShowing()) { call.resolve(); return; }
-            final Dialog d = new Dialog(getActivity(), android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+            final Dialog d = new Dialog(getActivity(), android.R.style.Theme_Black_NoTitleBar);
 
             LinearLayout root = new LinearLayout(getActivity());
             root.setOrientation(LinearLayout.VERTICAL);
@@ -220,6 +295,22 @@ public class PoSocketPlugin extends Plugin {
             root.addView(bar);
             root.addView(wv);
             d.setContentView(root);
+            Window dw = d.getWindow();
+            if (dw != null) {
+                dw.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                dw.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                WindowCompat.setDecorFitsSystemWindows(dw, false);
+                dw.getDecorView().setBackgroundColor(BG);
+                WindowInsetsControllerCompat dic = WindowCompat.getInsetsController(dw, dw.getDecorView());
+                dic.setAppearanceLightStatusBars(false);
+                dic.show(WindowInsetsCompat.Type.systemBars());
+            }
+            fitInsets(root, false);
+            // The phone's back gesture goes back a page inside Pocket Option first, then closes the login screen.
+            d.setOnKeyListener((dlg, code, ev) -> {
+                if (code == android.view.KeyEvent.KEYCODE_BACK && ev.getAction() == android.view.KeyEvent.ACTION_UP && wv.canGoBack()) { wv.goBack(); return true; }
+                return false;
+            });
             d.setOnDismissListener(x -> {
                 try { wv.destroy(); } catch (Exception e) { /* already gone */ }
                 loginDialog = null;
