@@ -56,6 +56,7 @@ header{gap:8px}
 .wm{display:inline-flex;gap:2px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .wm button{min-height:26px!important;font-size:12px!important;padding:0 8px!important;border:0;border-radius:0!important;background:transparent;color:var(--mute)}
 .wm button.sel{background:var(--ink);color:var(--bg)}
+@media (pointer:coarse){.wm button{min-height:36px!important;font-size:14px!important;padding:0 12px!important}}
 body.mini main>section:not(#ov),body.mini main>details,body.mini main>p{display:none!important}
 #ov{display:none}body.mini #ov{display:block}
 body.mini header h1,body.mini #hs,body.mini #tzlabel{display:none}body.mini header{align-items:center}body.mini #clock{font-size:15px!important}
@@ -479,12 +480,18 @@ const expLabel=h=>h<60?h+'s':(h%60?h+'s':h/60+'m');
 $('tz').innerHTML=Array.from({length:27},(_,i)=>i-12).map(o=>`<option value="${o}">UTC${o>=0?'+':''}${o}</option>`).join('');
 $('tz').value=S.tz;
 function setMode(m,fromLoad){
+  if(!['mini','normal','max'].includes(m))m='normal';
+  if(fromLoad&&!PO&&m==='max')m='normal';   // a browser only allows full screen after a tap
   S.mode=m;saveS();document.body.classList.toggle('mini',m==='mini');
   document.querySelectorAll('#wm button').forEach(b=>b.classList.toggle('sel',b.dataset.m===m));
-  if(PO&&PO.winMode&&!(fromLoad&&m==='normal'))PO.winMode(m).catch(()=>{});
+  if(PO&&PO.winMode){if(!(fromLoad&&m==='normal'))PO.winMode(m).catch(()=>{})}
+  else if(!fromLoad){try{const fs=document.fullscreenElement;if(m==='max'&&!fs&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(m!=='max'&&fs)document.exitFullscreen().catch(()=>{})}catch(e){}}
   setTimeout(()=>{try{draw()}catch(e){}},50);
 }
 $('wm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)setMode(b.dataset.m)});
+if(PO&&PO.mobile){const t={mini:'Just the signal card. Keeps the screen on.',normal:'Everything',max:'Hide the phone\'s status bar. Keeps the screen on.'};document.querySelectorAll('#wm button').forEach(b=>b.title=t[b.dataset.m])}
+else if(!PO){$('wm').querySelector('[data-m=mini]').title='Just the signal card';$('wm').querySelector('[data-m=max]').title='Full screen'}
+document.addEventListener('fullscreenchange',()=>{if(!PO&&!document.fullscreenElement&&S.mode==='max')setMode('normal',true)});
 function applyCompact(){document.body.classList.toggle('compact',!!S.compact);$('compactChk').checked=!!S.compact}
 applyCompact();$('compactChk').addEventListener('change',e=>{S.compact=e.target.checked;saveS();applyCompact();renderHist();draw()});$('thr').value=S.thr;$('thrv').textContent=S.thr;$('delay').value=S.delay;$('payout').value=S.payout;
 function drawChips(){$('chips').innerHTML=EXP.map(h=>`<button data-h="${h}" class="${h===S.H?'sel':''}">${expLabel(h)}</button>`).join('')+(EXP.includes(S.H)?'':`<button class="sel">${expLabel(S.H)}</button>`)}
@@ -1170,7 +1177,7 @@ function showDone(s){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){document.title='Pulse signals';keepAwake(S.auto)}});
 $('auto').addEventListener('click',()=>{S.auto=!S.auto;saveS();renderAuto()});
 let wl=null;
-async function keepAwake(on){try{if(on&&!wl&&navigator.wakeLock&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}else if(!on&&wl){await wl.release();wl=null}}catch(e){}}
+async function keepAwake(on){if(PO&&PO.screenOn)PO.screenOn(!!on);try{if(on&&!wl&&navigator.wakeLock&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}else if(!on&&wl){await wl.release();wl=null}}catch(e){}}
 function renderAuto(){keepAwake(S.auto);$('auto').textContent='Auto signals: '+(S.auto?'on':'off');$('auto').classList.toggle('on',S.auto)}
 renderAuto();
 $('now').addEventListener('click',()=>{if(pending)return;const a=getA(nowT());if(!a.ready){$('sigline').textContent=a.why;return}const d=decide(a);if(d.go)issue(a);else showWait(a,d.msg||'No clear edge right now — skip this one.')});
