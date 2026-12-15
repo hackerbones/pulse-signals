@@ -123,6 +123,16 @@ body.tabbed.mini #tabbar{display:none}
 #pairlist .pp.lo{color:var(--down)}
 #pairlist .ps{font-size:12px;color:var(--mute);grid-column:1/-1}
 #pairlist .ps .ok{color:var(--up);font-weight:600}#pairlist .ps .no{color:var(--wait)}
+/* ---- signal flash: impossible to miss */
+#flash{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:#000a;padding:16px}
+#flash .fc{width:min(440px,100%);border-radius:20px;padding:22px 20px;text-align:center;background:#0b2f3d;border:3px solid var(--line);box-shadow:0 20px 60px #000b}
+#flash.up .fc{border-color:var(--up);background:linear-gradient(#0d3b2e,#0b2f3d)}#flash.down .fc{border-color:var(--down);background:linear-gradient(#3d1420,#0b2f3d)}
+#flash .fd{font-family:"Space Grotesk",Inter,sans-serif;font-size:clamp(48px,14vw,76px);font-weight:700;line-height:1}
+#flash.up .fd{color:var(--up)}#flash.down .fd{color:var(--down)}
+#flash .fp{font-size:22px;font-weight:700;margin-top:10px}#flash .fm{color:var(--mute);margin-top:6px}
+#flash .ft{font-family:"Space Grotesk",Inter,sans-serif;font-size:26px;font-weight:700;margin-top:12px}
+#flash button{margin-top:16px;min-width:120px}
+@media (prefers-reduced-motion:no-preference){#flash .fc{animation:fpop .25s ease-out}@keyframes fpop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -463,7 +473,8 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.7.0</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.7.1</p>
+<div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><div class="row" style="justify-content:center;gap:10px"><button id="ftook" type="button">I took it</button><button id="fok" type="button">Got it</button></div></div></div>
 <nav id="tabbar" aria-label="Sections">
   <button type="button" data-tab="sig"><span class="badge"></span><svg viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>Signal</button>
   <button type="button" data-tab="res"><span class="badge"></span><svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="14"/><rect x="16" y="9" width="4" height="11"/></svg>Results</button>
@@ -1340,7 +1351,10 @@ function showDone(s){
   if(document.hidden){document.title=(s.res==='win'?'✓ WON':s.res==='loss'?'✗ LOST':'TIE')+' — Pulse signals'}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){document.title='Pulse signals';keepAwake(S.auto)}});
-$('auto').addEventListener('click',()=>{S.auto=!S.auto;saveS();renderAuto()});
+$('auto').addEventListener('click',()=>{S.auto=!S.auto;
+  if(S.auto){if(!S.alerts){S.alerts=true;$('alertsChk').checked=true}if(LN)lnSetup();else try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}
+  saveS();renderAuto()});
+$('alertsChk').addEventListener('change',e=>{if(e.target.checked){if(LN){lnReady=null;lnSetup()}else try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(x){}}});
 let wl=null;
 async function keepAwake(on){if(PO&&PO.screenOn)PO.screenOn(!!on);try{if(on&&!wl&&navigator.wakeLock&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}else if(!on&&wl){await wl.release();wl=null}}catch(e){}}
 function renderAuto(){keepAwake(S.auto);$('auto').textContent='Auto signals: '+(S.auto?'on':'off');$('auto').classList.toggle('on',S.auto)}
@@ -1395,7 +1409,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.7.0';
+let APP_VERSION='2.7.1';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1435,18 +1449,49 @@ if(PO&&PO.upd)PO.on('upd:status',renderUpdStatus);
 $('autoUpdChk').checked=!!S.autoUpd;$('autoUpdChk').addEventListener('change',e=>{S.autoUpd=e.target.checked;saveS();if(!S.autoUpd){clearInterval(updTimer);if(updReady)showUpd('Pulse '+esc(updReady)+' is ready. <button id="updNow" style="min-height:30px;margin-left:6px">Restart now</button> <span class="mute">— or it installs when you close the app.</span>');updReady=null}})
 $('upd').addEventListener('click',e=>{if(e.target.id==='updNow'&&PO&&PO.upd){clearInterval(updTimer);flushAll();showUpd('Installing Pulse… it reopens by itself in a moment.');PO.upd.install()}else if(e.target.id==='updLater'){updSnooze=Date.now()+30*60e3;updCount=null;updLoop()}});
 checkUpdate();setInterval(checkUpdate,6*3600e3);
+// Phone app: real Android notifications (sound + vibration, shown on top of other screens, including Pulse's Pocket Option screen)
+const LN=(()=>{try{return window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications||null}catch(e){return null}})();
+let lnReady=null,lnId=0;
+function lnSetup(){
+  if(!LN)return Promise.resolve(false);if(lnReady)return lnReady;
+  lnReady=(async()=>{try{let p=await LN.checkPermissions();if(p.display!=='granted')p=await LN.requestPermissions();
+    if(p.display!=='granted'){lnReady=null;return false}
+    await LN.createChannel({id:'signals',name:'Signals',description:'BUY/SELL signals and trade results',importance:5,visibility:1,vibration:true,lights:true,lightColor:'#2ee6a6'}).catch(()=>{});
+    return true}catch(e){lnReady=null;return false}})();
+  return lnReady;
+}
 function notify(title,body){
-  if(!S.alerts||!('Notification' in window))return;
+  if(!S.alerts)return;
+  if(LN){lnSetup().then(ok=>{if(ok)LN.schedule({notifications:[{id:(lnId=lnId%100000+1),title,body,channelId:'signals',autoCancel:true}]}).catch(()=>{})});return}
+  if(!('Notification' in window))return;
   if(document.hasFocus&&document.hasFocus()&&!document.hidden&&!document.body.classList.contains('mini'))return;   // you're looking at the app already
   try{if(Notification.permission==='granted')new Notification(title,{body,icon:'icon-192.png',tag:'pulse',renotify:true})}catch(e){}
 }
 document.addEventListener('click',()=>{try{if(S.alerts&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}},{once:true});
+let flashTimer=null,flashEnd=0;
+function showFlash(a,t0,te,tx){
+  const up=a.dir==='up';$('flash').className=up?'up':'down';
+  $('fdir').textContent=up?'BUY ▲':'SELL ▼';
+  $('fpair').textContent=dispName(curAsset())+' · '+expLabel(S.H);
+  $('fmeta').textContent='Stake $'+stakeNow().toFixed(2)+' · strength '+a.strength+(STRATS[a.st]?' · '+STRATS[a.st]:'');
+  $('flash').hidden=false;flashEnd=Date.now()+10000;
+  const tick=()=>{const now=nowT();
+    if(Date.now()>flashEnd||now>tx){hideFlash();return}
+    $('ftime').textContent=now<te?'Place it now · '+Math.max(0,(te-now)/1000).toFixed(1)+'s':'Placed? Trade ends in '+Math.ceil((tx-now)/1000)+'s'};
+  clearInterval(flashTimer);tick();flashTimer=setInterval(tick,200);
+  try{$('fok').focus({preventScroll:true})}catch(e){}
+}
+function hideFlash(){clearInterval(flashTimer);flashTimer=null;$('flash').hidden=true}
+$('fok').addEventListener('click',hideFlash);
+$('ftook').addEventListener('click',()=>{hideFlash();if(pending&&!pending.taken)$('took').click()});
+$('flash').addEventListener('click',e=>{if(e.target.id==='flash')hideFlash()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('flash').hidden)hideFlash()});
 function issue(a){
   const t0=nowT(),te=t0+S.delay*1000,tx=te+S.H*1000;
   pending={st:a.st,id:t0,asset:curAsset(),H:S.H,dir:a.dir,str:a.strength,t0,te,tx,entry:null,exit:null,res:null,taken:false};
   $('done').className='';doneUntil=0;
   hist.unshift(pending);hist=hist.slice(0,60);store.set('hist',hist);
-  lastSig=t0;beep(a.dir==='up');notify((a.dir==='up'?'BUY ▲ ':'SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H),(STRATS[a.st]||'')+' · strength '+a.strength+' · stake $'+stakeNow().toFixed(2)+' · enter now');
+  lastSig=t0;beep(a.dir==='up');showFlash(a,t0,te,tx);notify((a.dir==='up'?'BUY ▲ ':'SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H),(STRATS[a.st]||'')+' · strength '+a.strength+' · stake $'+stakeNow().toFixed(2)+' · enter now');
   phoneSend('sig',(a.dir==='up'?'🟢 BUY ▲ ':'🔴 SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H)+'\n'+(STRATS[a.st]||'Signal')+' · strength '+a.strength+' · payout '+S.payout+'% · stake $'+stakeNow().toFixed(2)+'\nEnter now — signal at '+fmt(t0)+' ('+tzLabel()+')');try{navigator.vibrate&&navigator.vibrate(a.dir==='up'?[120]:[120,80,120])}catch(e){}
   renderHist();renderTook();
   if(typeof setTab==='function'&&TABBED&&curTab!=='sig')setTab('sig');
@@ -1629,7 +1674,7 @@ setInterval(()=>{syncNow()},60000);setInterval(()=>{try{renderSync()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&SY.code&&Date.now()-(SY.last||0)>20000)syncNow()});
 renderSync();setTimeout(()=>{syncNow()},3000);
 renderDelay();renderPriceCheck();
-window.__pulseT={measureDelay,priceCheck,partnerPairs,candidates,holdsRecent,edgeOf,renderScan,curAsset,nowT,S,setDevs:d=>{syncDevs=d;syncSkew=0},setCode:c=>{SY.code=c},trades:()=>trades,idb:()=>({ok:idbOK,max:shMax})};   // for testing
+window.__pulseT={issue,hideFlash,notify,measureDelay,priceCheck,partnerPairs,candidates,holdsRecent,edgeOf,renderScan,curAsset,nowT,S,setDevs:d=>{syncDevs=d;syncSkew=0},setCode:c=>{SY.code=c},trades:()=>trades,idb:()=>({ok:idbOK,max:shMax})};   // for testing
 window.__pulseCheck=()=>{const sh=stats.sh||[];return{n:sh.length,dup:sh.length-new Set(sh.map(dkOf)).size,unsent:sh.filter(x=>!x.y).length,assets:[...new Set(sh.map(x=>x.a))],btc:sh.filter(x=>x.a==='BTCUSDT').length}};   // read-only, for testing
 
 // ---- phone layout: bottom tabs, reading tiles with small trend lines, pairs list

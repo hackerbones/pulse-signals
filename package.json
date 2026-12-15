@@ -1,6 +1,6 @@
 {
   "name": "pulse-signals",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "description": "Pulse Signals - live crypto signal tracker",
   "author": "hackerbones",
   "license": "MIT",
@@ -15,6 +15,7 @@
     "@capacitor/android": "7.6.11",
     "@capacitor/cli": "7.6.11",
     "@capacitor/core": "7.6.11",
+    "@capacitor/local-notifications": "^7.0.7",
     "electron": "45.7.0",
     "electron-builder": "26.18.0"
   },
@@ -50,7 +51,7 @@
     ]
   },
   "dependencies": {
-    "ws": "8.18.3",
-    "electron-updater": "6.8.11"
+    "electron-updater": "6.8.11",
+    "ws": "8.18.3"
   }
 }
