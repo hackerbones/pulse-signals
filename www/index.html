@@ -351,6 +351,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="alertsChk"> Pop-up alerts for signals and results</label>
     <label>Timezone (UTC offset)<select id="tz"></select></label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="compactChk"> Compact layout</label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoUpdChk"> Install updates automatically</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoThr"> Auto signal strength (recommended)</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="provenChk"> Proven-only signals</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="followChk"> Switch to the pair of my latest Pocket Option trade</label>
@@ -394,7 +395,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.2.1</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.2.2</p>
 </main>
 
 <script>
@@ -453,7 +454,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({autoUpd:true,alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -1215,14 +1216,28 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.2.1';
+let APP_VERSION='2.2.2';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
 function showUpd(html){$('upd').hidden=!html;$('upd').innerHTML=html||''}
+// ---- automatic install: wait until nothing is running, count down 15 s, install silently, Pulse reopens
+let updReady=null,updCount=null,updSnooze=0,updTimer=null;
+const updBusy=()=>!!pending||[...deals.values()].some(o=>o.state!=='done');
+function flushAll(){try{store.set('stats',stats);store.set('hist',hist);store.set('bank',bank);store.set('risk',risk);saveS()}catch(e){}}
+function updLoop(){
+  if(!updReady||!S.autoUpd)return;
+  if(Date.now()<updSnooze){showUpd('Pulse '+esc(updReady)+' is ready. Installing automatically in '+Math.ceil((updSnooze-Date.now())/60000)+' min. <button id="updNow" style="min-height:30px;margin-left:6px">Install now</button>');return}
+  if(updBusy()){updCount=null;showUpd('Pulse '+esc(updReady)+' is ready — it installs automatically as soon as your current signal or trade finishes.');return}
+  if(updCount==null)updCount=15;
+  if(updCount<=0){updReady=null;clearInterval(updTimer);showUpd('Installing Pulse… it reopens by itself in a moment.');flushAll();setTimeout(()=>{if(PO&&PO.upd)PO.upd.install()},800);return}
+  showUpd('Installing Pulse '+esc(updReady)+' in '+updCount+'s — it reopens by itself. <button id="updNow" style="min-height:30px;margin-left:6px">Install now</button> <button id="updLater" style="min-height:30px">Not now</button>');
+  updCount--;
+}
 function renderUpdStatus(s){
   if(!s)return;
   if(s.state==='downloading')showUpd('Downloading Pulse '+esc(s.version||'update')+'… '+(s.percent?esc(s.percent)+'%':''));
+  else if(s.state==='ready'&&S.autoUpd){if(updReady!==s.version){updReady=s.version;updCount=null;clearInterval(updTimer);updTimer=setInterval(updLoop,1000);updLoop()}}
   else if(s.state==='ready')showUpd('Pulse '+esc(s.version)+' is ready. <button id="updNow" style="min-height:30px;margin-left:6px">Restart now</button> <span class="mute">— or it installs by itself when you close the app.</span>');
 }
 async function checkUpdate(){
@@ -1238,7 +1253,8 @@ async function checkUpdate(){
     }}catch(e){}
 }
 if(PO&&PO.upd)PO.on('upd:status',renderUpdStatus);
-$('upd').addEventListener('click',e=>{if(e.target.id==='updNow'&&PO&&PO.upd)PO.upd.install()});
+$('autoUpdChk').checked=!!S.autoUpd;$('autoUpdChk').addEventListener('change',e=>{S.autoUpd=e.target.checked;saveS();if(!S.autoUpd){clearInterval(updTimer);if(updReady)showUpd('Pulse '+esc(updReady)+' is ready. <button id="updNow" style="min-height:30px;margin-left:6px">Restart now</button> <span class="mute">— or it installs when you close the app.</span>');updReady=null}})
+$('upd').addEventListener('click',e=>{if(e.target.id==='updNow'&&PO&&PO.upd){clearInterval(updTimer);flushAll();showUpd('Installing Pulse… it reopens by itself in a moment.');PO.upd.install()}else if(e.target.id==='updLater'){updSnooze=Date.now()+30*60e3;updCount=null;updLoop()}});
 checkUpdate();setInterval(checkUpdate,6*3600e3);
 function notify(title,body){
   if(!S.alerts||!('Notification' in window))return;

@@ -201,7 +201,8 @@ function setupUpdates() {
   setInterval(check, 4 * 3600e3);
 }
 ipcMain.handle('upd:info', () => ({ version: app.getVersion(), canAuto: canAutoUpdate(), portable: isPortable(), state: updState }));
-ipcMain.handle('upd:install', () => { if (canAutoUpdate() && updState.state === 'ready') autoUpdater.quitAndInstall(false, true); });
+// Silent install, then Pulse reopens by itself.
+ipcMain.handle('upd:install', () => { if (canAutoUpdate() && updState.state === 'ready') autoUpdater.quitAndInstall(true, true); });
 
 // ---- window size: mini (small, on top), normal, maximised
 ipcMain.handle('win:mode', (_e, mode) => {
