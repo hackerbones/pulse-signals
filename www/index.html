@@ -278,6 +278,7 @@ header h1{margin:0;font-size:30px;line-height:1.05}
       <div style="margin-top:10px" class="small mute">Signal strength <b id="strv">0</b>/100 (not a win chance)</div>
       <div class="bar"><i id="strbar"></i></div>
       <div id="athr"></div>
+      <div id="pcwarn" class="small"></div>
       <div id="brain" class="small mute"></div>
       <div id="replay" class="small mute"></div>
       <div id="riskline" class="small" style="margin-top:4px"></div>
@@ -334,6 +335,7 @@ canvas{width:100%;height:200px;display:block;margin-top:12px}
   <div id="verdict" class="small" style="margin-top:8px"></div>
   <div id="takenline" class="small" style="margin-top:4px"></div>
   <div id="acctline" class="small" style="margin-top:4px"></div>
+  <div id="pcline" class="small" style="margin-top:4px"></div>
   <div id="syncline" class="small" style="margin-top:4px"></div>
   <div id="buckets" style="margin-top:8px"></div>
   <h2 style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">What's winning <label class="small" style="display:flex;align-items:center;gap:6px;font-family:Inter,sans-serif;font-weight:400"><input type="checkbox" id="winNoOtc"> Hide OTC</label></h2>
@@ -392,7 +394,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label>Strategy<select id="strat"><option value="auto">Auto — whichever is winning</option><option value="mom">Momentum (follow the move)</option><option value="rev">Snap-back (bet it reverses)</option><option value="brk">Breakout (range break)</option><option value="sup">Support bounce (turn at range edge)</option></select></label>
     <label>Custom expiry (seconds)<input id="custom" type="number" min="3" max="3600" inputmode="numeric" placeholder="e.g. 20"></label>
     <label>Min strength to signal: <b id="thrv">40</b><input id="thr" type="range" min="10" max="90" value="40" style="padding:0"></label>
-    <label>Your reaction delay (s)<input id="delay" type="number" min="0" max="10" step="0.5" value="2"></label>
+    <label>Your reaction delay (s)<input id="delay" type="number" min="0" max="10" step="0.5" value="2"><span id="delaynote" class="small mute"></span></label>
     <label>Broker payout % <span id="payhint"></span><input id="payout" type="number" min="10" max="100" value="85"></label>
     <label>Risk per trade (% of balance)<input id="riskPct" type="number" min="0.5" max="10" step="0.5" value="2"></label>
     <label>Daily loss limit (% of balance)<input id="dayLoss" type="number" min="2" max="50" step="1" value="10"></label>
@@ -402,6 +404,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label>Timezone (UTC offset)<select id="tz"></select></label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="compactChk"> Compact layout</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoUpdChk"> Install updates automatically</label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoDelayChk"> Set my reaction delay from my real trades</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoThr"> Auto signal strength (recommended)</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="provenChk"> Proven-only signals</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="followChk"> Switch to the pair of my latest Pocket Option trade</label>
@@ -460,7 +463,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.6.1</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.7.0</p>
 <nav id="tabbar" aria-label="Sections">
   <button type="button" data-tab="sig"><span class="badge"></span><svg viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>Signal</button>
   <button type="button" data-tab="res"><span class="badge"></span><svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="14"/><rect x="16" y="9" width="4" height="11"/></svg>Results</button>
@@ -525,7 +528,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({autoUpd:true,alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({autoDelay:true,autoUpd:true,alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -578,21 +581,23 @@ let shadows=[],lastShadow=0,AT={t:55,state:'learning',n:0};
 const thrNow=()=>S.autoThr?AT.t:S.thr;
 // Many strategy × expiry × strength combinations are tested, so "proven" needs a much stricter luck check than one test would.
 const PROOF_Z=3,PROOF_N=30;
+// An edge must still hold on the newest results (newest third, at least 15): one that has faded since isn't trusted.
+function holdsRecent(e,be){const k=Math.max(15,Math.floor(e.length/3)),r=e.slice(-k);return r.reduce((q,x)=>q+x.r,0)/r.length>=be}
 function wilsonLow(w,n,z){if(!n)return 0;const p=w/n,z2=z*z;return(p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/(1+z2/n)}
 function computeAT(){
   const st=chooseStrat(curAsset(),S.H),all=shFor(null,S.H,st);
   const mine=all.filter(x=>x.a===curAsset());
   const data=mine.length>=40?mine:all;
   const be=1/(1+S.payout/100);
-  let best=null,bestAny=null;
+  let best=null,bestAny=null,faded=false;
   for(let t=30;t<=85;t+=5){
     const d=data.filter(x=>x.s>=t),n=d.length;if(n<PROOF_N)continue;
     const w=d.reduce((k,x)=>k+x.r,0),lo=wilsonLow(w,n,PROOF_Z);
     if(!bestAny||w/n>bestAny.wr)bestAny={t,n,wr:w/n};
-    if(lo>be&&!best)best={t,n,wr:w/n};
+    if(lo>be&&!best){if(holdsRecent(d,be))best={t,n,wr:w/n};else faded=true}
   }
   if(best)AT={t:best.t,state:'edge',n:best.n,wr:best.wr,be,total:data.length};
-  else if(data.length>=80)AT={t:Math.min(75,Math.max(65,bestAny?bestAny.t:65)),state:'noedge',n:data.length,wr:bestAny?bestAny.wr:null,be,total:data.length};
+  else if(data.length>=80||faded)AT={t:Math.min(75,Math.max(65,bestAny?bestAny.t:65)),state:'noedge',fade:faded,n:data.length,wr:bestAny?bestAny.wr:null,be,total:data.length};
   else AT={t:data.length>=20?60:55,state:'learning',n:data.length,be,total:data.length};
   renderAT();renderBrain();
 }
@@ -600,6 +605,7 @@ function renderAT(){
   const el=$('athr');
   if(!S.autoThr){el.className='mute';el.textContent='Manual strength: '+S.thr+' (auto is off in Settings)';return}
   if(AT.state==='edge'){el.className='ok';el.textContent='Auto strength '+AT.t+' · '+(AT.wr*100).toFixed(0)+'% wins at '+AT.t+'+ over '+AT.n+' practice calls (break-even '+(AT.be*100).toFixed(0)+'%)'}
+  else if(AT.state==='noedge'&&AT.fade){el.className='bad';el.textContent='Auto strength '+AT.t+' · was beating break-even, but its newest practice results fell below '+(AT.be*100).toFixed(0)+'% — not trusted now'}
   else if(AT.state==='noedge'){el.className='bad';el.textContent='Auto strength '+AT.t+' · no strength level beats break-even ('+(AT.be*100).toFixed(0)+'%) after '+AT.total+' practice calls — demo only'}
   else{el.className='mute';el.textContent='Auto strength '+AT.t+' · learning this expiry ('+AT.n+' practice calls, needs '+PROOF_N+'+ at a level)'}
 }
@@ -649,7 +655,9 @@ function shFor(asset,H,st){
 }
 function edgeOf(d,payout){
   const be=1/(1+payout/100);let best=null;
-  for(let t=30;t<=85;t+=5){const e=d.filter(x=>x.s>=t),n=e.length;if(n<PROOF_N)continue;const w=e.reduce((k,x)=>k+x.r,0),m=wilsonLow(w,n,PROOF_Z)-be;if(!best||m>best.m)best={t,n,wr:w/n,m}}
+  for(let t=30;t<=85;t+=5){const e=d.filter(x=>x.s>=t),n=e.length;if(n<PROOF_N)continue;const w=e.reduce((k,x)=>k+x.r,0);let m=wilsonLow(w,n,PROOF_Z)-be,fade=false;
+    if(m>0&&!holdsRecent(e,be)){fade=true;m=-0.0001}   // proven on older results only: not trusted
+    if(!best||m>best.m)best={t,n,wr:w/n,m,fade}}
   return{be,best,n:d.length};
 }
 const stratCache=new Map();
@@ -676,7 +684,7 @@ function renderBrain(){
     :L>F?`Learned weights not proven better yet for ${expLabel(S.H)} (learned ${L.toFixed(0)}% vs original ${F.toFixed(0)}% right) — keeps learning`:`Original weights still better for ${expLabel(S.H)} (${F.toFixed(0)}% vs learned ${L.toFixed(0)}% right) — keeps learning`;
 }
 window.__pulseTest={learn:(f,y)=>learn(f,y,S.H),useLearned,renderBrain,computeAT};
-$('resetLearn').addEventListener('click',()=>{stats.models={};stats.sh=[];shKeys=new Set();store.set('stats',stats);computeAT();renderBrain()});
+$('resetLearn').addEventListener('click',()=>{stats.models={};stats.sh=[];shKeys=new Set();persistStats(true);computeAT();renderBrain()});
 // ---- filters that hold back weak signals
 function gateOf(a){
   if(!a.ready)return null;
@@ -690,7 +698,7 @@ function provenOK(){
   if(!S.proven)return{ok:true};
   if(S.autoThr)return AT.state==='edge'?{ok:true}:{ok:false,msg:AT.state==='noedge'?'no strength level is beating break-even here yet':'still collecting practice results for this pair ('+AT.n+' so far)'};
   const be=1/(1+S.payout/100),d=shFor(null,S.H,chooseStrat(curAsset(),S.H)).filter(x=>x.s>=S.thr),w=d.reduce((k,x)=>k+x.r,0);
-  return d.length>=PROOF_N&&wilsonLow(w,d.length,PROOF_Z)>be?{ok:true}:{ok:false,msg:'strength '+S.thr+' is not proven to beat break-even yet ('+d.length+' practice results)'};
+  return d.length>=PROOF_N&&wilsonLow(w,d.length,PROOF_Z)>be&&holdsRecent(d,be)?{ok:true}:{ok:false,msg:'strength '+S.thr+' is not proven to beat break-even yet ('+d.length+' practice results)'};
 }
 const hourOf=t=>new Date(t+S.tz*3600e3).getUTCHours();
 function hourStats(){
@@ -771,7 +779,7 @@ function renderWinning(){
   const total=(stats.sh||[]).length,pos=rows.filter(r=>r.e.best.m>0);
   const can=a=>S.src==='po'?poAssets.some(z=>z.asset===a):BIN.some(z=>z[0]===a);
   $('win').tBodies[0].innerHTML=rows.slice(0,8).map(r=>{const b=r.e.best,diff=(b.wr-r.e.be)*100;
-    return`<tr><td>${esc(dispName(r.a))}</td><td>${expLabel(r.H)}</td><td>${stratName(r.st,r.lrn)}</td><td>${(b.wr*100).toFixed(0)}% <span class="mute">(strength ${b.t}+)</span></td><td>${b.n}</td><td class="${b.m>0?'pos':'neg'}">${diff>=0?'+':''}${diff.toFixed(1)} pts${b.m>0?' · proven':''}</td><td>${can(r.a)?`<button data-a="${esc(r.a)}" data-h="${r.H}">Use</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">Not enough practice calls yet.</td></tr>';
+    return`<tr><td>${esc(dispName(r.a))}</td><td>${expLabel(r.H)}</td><td>${stratName(r.st,r.lrn)}</td><td>${(b.wr*100).toFixed(0)}% <span class="mute">(strength ${b.t}+)</span></td><td>${b.n}</td><td class="${b.m>0?'pos':'neg'}">${b.fade?'faded lately · ':''}${diff>=0?'+':''}${diff.toFixed(1)} pts${b.m>0?' · proven':''}</td><td>${can(r.a)?`<button data-a="${esc(r.a)}" data-h="${r.H}">Use</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">Not enough practice calls yet.</td></tr>';
   $('winnote').textContent=total<60?'Fills in as practice calls come in — every pair, '+Object.keys(STRATS).length+' strategies, '+testHs().map(expLabel).join(', ')+'.'
     :pos.length?pos.length+' combination'+(pos.length>1?'s are':' is')+' proven above break-even so far. "Proven" means the win rate is above break-even even after allowing for luck.'
     :'Nothing is proven above break-even yet after '+total+' practice results. Green numbers without "proven" can still be luck.';
@@ -787,9 +795,36 @@ function dkOf(x){return x.a+'|'+x.H+'|'+(x.st||'mom')+'|'+Math.floor(x.t/(Math.m
 let shKeys=new Set();
 function rebuildShKeys(){shKeys=new Set();const keep=[];for(const x of stats.sh||[]){const k=dkOf(x);if(shKeys.has(k))continue;shKeys.add(k);keep.push(x)}if(stats.sh&&keep.length!==stats.sh.length)stats.sh=keep}
 function addSh(x){stats.sh=stats.sh||[];const k=dkOf(x);if(shKeys.has(k))return false;shKeys.add(k);stats.sh.push(x);return true}
-function trimSh(){if(stats.sh.length>20000){stats.sh.splice(0,stats.sh.length-20000);rebuildShKeys()}}
+let shMax=20000,idbOK=false;
+function trimSh(){if(stats.sh.length>shMax){stats.sh.splice(0,stats.sh.length-shMax);rebuildShKeys()}}
+if(stats.sh)stats.sh.sort((a,b)=>a.t-b.t);
 rebuildShKeys();
-let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;store.set('stats',stats)},5000)}
+// Practice results live in IndexedDB (room for 60,000); everything else stays in localStorage.
+const shDB={db:null,
+  open(){return new Promise((res,rej)=>{try{const r=indexedDB.open('pulse',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(this.db=r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})},
+  get(k){return new Promise((res,rej)=>{try{const q=this.db.transaction('kv','readonly').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}})},
+  set(k,v){return new Promise((res,rej)=>{try{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)}catch(e){rej(e)}})}};
+let shSavedAt=0,shTimer=null;
+function persistStats(force){
+  if(!idbOK){store.set('stats',stats);return Promise.resolve()}
+  const rest=Object.assign({},stats);delete rest.sh;store.set('stats',rest);
+  const now=Date.now();
+  if(force||now-shSavedAt>15000){clearTimeout(shTimer);shTimer=null;shSavedAt=now;return shDB.set('sh',stats.sh||[]).catch(()=>{})}
+  if(!shTimer)shTimer=setTimeout(()=>{shTimer=null;persistStats(true)},15000-(now-shSavedAt));
+  return Promise.resolve();
+}
+let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;persistStats()},5000)}
+(async()=>{try{
+  if(!window.indexedDB)return;
+  await shDB.open();
+  const saved=await shDB.get('sh');
+  if(Array.isArray(saved))stats.sh=saved.concat(stats.sh||[]);   // results saved earlier + any made in the last moments
+  idbOK=true;shMax=60000;
+  stats.sh=stats.sh||[];stats.sh.sort((a,b)=>a.t-b.t);rebuildShKeys();trimSh();
+  persistStats(true);stratCache.clear();computeAT();renderWinning();
+}catch(e){}})();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persistStats(true)});
+addEventListener('pagehide',()=>persistStats(true));
 const testHs=()=>[...new Set([S.H,30,60,300,900])];
 // ---- history replay: practice calls on recent past prices, so there's evidence straight away
 const replayed=new Set();let replayBusy=0,replayMsg='';
@@ -820,7 +855,7 @@ async function replay(asset,buf,label){
     stats.hist[key]=end;
   }
   if(!busy)return 0;
-  trimSh();saveStats();stratCache.clear();
+  stats.sh.sort((a,b)=>a.t-b.t);trimSh();saveStats();stratCache.clear();
   replayBusy--;computeAT();renderBrain();renderStats();renderWinning();
   setReplay(n?'Tested '+Object.keys(STRATS).length+' strategies on '+n+' moments across '+testHs().length+' expiries from the last '+Math.round((buf[buf.length-1].t-buf[0].t)/60000)+' min of '+dispName(asset)+' history.':'');
   return n;
@@ -894,9 +929,28 @@ function setNoOtc(on){
   if(!$('pickPanel').hidden)renderPick();
   renderBest();renderScan();renderWinning();
 }
+// Two linked devices both on auto-pick practise different pairs, so twice as many get tested.
+// The device whose ID sorts first keeps its pairs; the other one leaves them alone (so they never swap back and forth).
+let splitInfo=null;
+function partnerPairs(){
+  const out=new Set();let who=null;
+  try{
+    if(!SY.code)return{out,who};
+    const now=Date.now()+syncSkew;
+    for(const d of syncDevs){const i=d.i||{};
+      if(d.d===SY.dev||!(d.d<SY.dev)||now-d.seen>3*60e3||!i.ap||i.src!==S.src||!Array.isArray(i.w))continue;
+      i.w.forEach(a=>out.add(a));who=i.n||'other device'}
+  }catch(e){}
+  return{out,who};
+}
 function candidates(){
-  if(S.src==='po')return poAssets.filter(a=>a.payout>=70&&!(S.noOtc&&a.otc)).sort((a,b)=>b.payout-a.payout).slice(0,6).map(a=>a.asset);
-  return BIN.map(x=>x[0]);
+  const {out:busy,who}=partnerPairs();
+  const pool=S.src==='po'?poAssets.filter(a=>a.payout>=70&&!(S.noOtc&&a.otc)).sort((a,b)=>b.payout-a.payout).map(a=>a.asset):BIN.map(x=>x[0]);
+  const lim=S.src==='po'?6:pool.length;
+  let mine=pool.filter(a=>!busy.has(a)||a===curAsset());
+  splitInfo=null;
+  if(busy.size&&mine.length>=3&&mine.length<pool.length)splitInfo={who,n:pool.length-mine.length};else mine=pool;
+  return mine.slice(0,lim);
 }
 const payoutOf=a=>{if(S.src==='po'){if(S.payOv&&S.payOv[a])return S.payOv[a];const x=poAssets.find(z=>z.asset===a);if(x&&x.payout)return x.payout}return S.payout};
 function stopScan(){if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}if(PO&&PO.setWatch)PO.setWatch([]).catch(()=>{});scan.clear()}
@@ -957,7 +1011,7 @@ function switchTo(asset,note){
   pickNote=note;renderScan();
 }
 function renderScan(){
-  const n=$('picknote');n.hidden=!S.autoPick;n.textContent=S.autoPick?(pickNote||(S.noOtc&&S.src==='po'&&!scan.size?'Hide OTC is on and no other real-market pair pays 70% or more right now — auto-pick stays on this pair until one does.':'Auto-pick is watching '+(scan.size+1)+' pairs and will move to the one that wins most.')):'';
+  const n=$('picknote');n.hidden=!S.autoPick;n.textContent=S.autoPick?((splitInfo?'Sharing the work with your '+splitInfo.who+': it practises '+splitInfo.n+' pair'+(splitInfo.n>1?'s':'')+', so this device watches others. ':'')+pickNote||(S.noOtc&&S.src==='po'&&!scan.size?'Hide OTC is on and no other real-market pair pays 70% or more right now — auto-pick stays on this pair until one does.':'Auto-pick is watching '+(scan.size+1)+' pairs and will move to the one that wins most.')):'';
   $('apBtn').classList.toggle('on',!!S.autoPick);$('apBtn').textContent=S.autoPick?'Auto-pick on':'Auto-pick';
   if(!S.autoPick){renderBest();return}
   const now=nowT();
@@ -993,7 +1047,8 @@ $('ovpick').addEventListener('click',()=>$('apBtn').click());
 setInterval(renderOverlay,250);
 $('apBtn').addEventListener('click',()=>{S.autoPick=!S.autoPick;saveS();pickNote='';lastPickSwitch=S.autoPick?0:lastPickSwitch;startScan();renderScan()});
 setInterval(()=>{scanLoop();autoPick();if(S.autoPick)renderScan()},1000);
-$('delay').addEventListener('change',e=>{S.delay=Math.max(0,Math.min(10,+e.target.value||0));saveS()});
+$('delay').addEventListener('change',e=>{S.delay=Math.max(0,Math.min(10,+e.target.value||0));if(S.autoDelay){S.autoDelay=false;$('autoDelayChk').checked=false}saveS();renderDelay()});
+$('autoDelayChk').checked=!!S.autoDelay;$('autoDelayChk').addEventListener('change',e=>{S.autoDelay=e.target.checked;const m=S.delayMeas||[];if(S.autoDelay&&m.length>=5){S.delay=Math.min(10,Math.max(0,Math.round(median(m)*2)/2));$('delay').value=S.delay}saveS();renderDelay()});
 $('payout').addEventListener('change',e=>{S.payout=Math.max(10,Math.min(100,+e.target.value||85));if(S.src==='po'){S.payOv=S.payOv||{};S.payOv[S.poAsset]=S.payout}saveS();renderStats();renderBank();computeAT();renderPayHint()});
 function renderPayHint(){const o=S.src==='po'&&S.payOv&&S.payOv[S.poAsset];$('payhint').innerHTML=o?'<span style="color:var(--up)">· your value for this pair</span> <a href="#" id="payReset">reset</a>':''}
 $('payhint').addEventListener('click',e=>{if(e.target.id!=='payReset')return;e.preventDefault();delete S.payOv[S.poAsset];saveS();renderAssets()});
@@ -1076,7 +1131,7 @@ function beep(up){if(!audio)return;try{const o=audio.createOscillator(),g=audio.
 $('took').addEventListener('click',()=>{if(!pending)return;if(pending.taken){pending.taken=false;store.set('hist',hist);renderTook();renderHist()}else markTaken(pending)});
 function markTaken(s){
   if(!s||s.taken)return;s.taken=true;
-  if(s.res==='win'||s.res==='loss'||s.res==='tie'){stats.tw=stats.tw||0;stats.tl=stats.tl||0;stats.tt=stats.tt||0;stats[s.res==='win'?'tw':s.res==='loss'?'tl':'tt']++;store.set('stats',stats)}
+  if(s.res==='win'||s.res==='loss'||s.res==='tie'){stats.tw=stats.tw||0;stats.tl=stats.tl||0;stats.tt=stats.tt||0;stats[s.res==='win'?'tw':s.res==='loss'?'tl':'tt']++;persistStats()}
   store.set('hist',hist);renderTook();renderHist();renderStats();
 }
 // ---- Telegram alerts (desktop app sends, your phone receives)
@@ -1187,7 +1242,7 @@ function onDeals(d){
       finishDeal(o,'server');continue;
     }
     if(!o){o=Object.assign({},x,{state:'open'});deals.set(x.id,o);linkSignal(o);
-      if(o.openT&&o.openT>appStart-5000){beep(o.dir==='up');
+      if(o.openT&&o.openT>appStart-5000){beep(o.dir==='up');if(priceCheck(o)==='wait'){const keep=bufOf(o.asset);setTimeout(()=>priceCheck(o,keep),3000)}
         // you opened a trade on another pair: follow it, so its live status and signals are for that pair
         if(S.follow&&S.src==='po'&&o.asset!==S.poAsset&&!pending){lastPickSwitch=nowT();S.poAsset=o.asset;saveS();renderAssets();startFeed();poNote('Switched to '+dispName(o.asset)+' — you opened a trade there.')}}}
     else if(o.state==='open'&&x.closeT)o.closeT=x.closeT;
@@ -1197,7 +1252,40 @@ function onDeals(d){
 function linkSignal(o){
   if(!o.openT)return;
   const cands=[pending].concat(hist.slice(0,6)).filter(s=>s&&s.asset===o.asset&&s.dir===o.dir&&o.openT>=s.t0-3000&&o.openT<=s.tx);
-  if(cands[0]){o.sig=cands[0].id;markTaken(cands[0])}
+  if(cands[0]){o.sig=cands[0].id;markTaken(cands[0]);measureDelay(o,cands[0])}
+}
+// ---- your real reaction delay: from a Pulse signal to your matching Pocket Option trade opening
+const median=a=>{if(!a.length)return null;const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+function measureDelay(o,sg){
+  if(o.measured||!sg.t0||!(o.openT>appStart-5000))return;o.measured=1;
+  const d=(o.openT-sg.t0)/1000;if(!(d>=-1&&d<=15))return;
+  S.delayMeas=(S.delayMeas||[]).concat([Math.max(0,Math.round(d*10)/10)]).slice(-20);
+  if(S.autoDelay&&S.delayMeas.length>=5){const v=Math.min(10,Math.max(0,Math.round(median(S.delayMeas)*2)/2));if(v!==S.delay){S.delay=v;$('delay').value=v}}
+  saveS();renderDelay();
+}
+function renderDelay(){
+  const m=S.delayMeas||[];
+  $('delaynote').textContent=!m.length?'Measured from your trades once you take Pulse signals on Pocket Option.':
+    'Measured: '+median(m).toFixed(1)+'s (median of your last '+m.length+' signal trades)'+(m.length<5?' · sets itself after 5':S.autoDelay?' · in use':'');
+}
+// How far was the broker's opening price from Pulse's price at the same moment? Measured against a normal 1-second move.
+function bufOf(a){return a===curAsset()?trades:(scan.get(a)||{}).buf||[]}
+function oneSecMove(buf,tEnd){const d=[];let prev=null;for(let t=tEnd-120000;t<=tEnd;t+=1000){const p=priceAt(buf,t);if(p!=null&&prev!=null&&p!==prev)d.push(Math.abs(p-prev));if(p!=null)prev=p}return median(d)||0}
+function priceCheck(o,keep){
+  if(o.checked||o.open==null||!o.openT||S.src!=='po')return;
+  const buf=keep&&keep.length?keep:bufOf(o.asset);
+  if(buf.length<30||buf[0].t>o.openT-60000)return;
+  if(buf[buf.length-1].t<o.openT+500&&!keep)return'wait';
+  const p=priceAt(buf,o.openT);if(p==null)return;o.checked=1;
+  const ref=oneSecMove(buf,o.openT),gap=Math.abs(o.open-p),ratio=ref>0?gap/ref:gap===0?0:9;
+  stats.pc=(stats.pc||[]).concat([{a:o.asset,g:gap/p,r:Math.round(ratio*100)/100,t:o.openT}]).slice(-60);saveStats();renderPriceCheck();
+}
+function pcSummary(a){const L=(stats.pc||[]).filter(x=>!a||x.a===a);return L.length?{n:L.length,r:median(L.map(x=>x.r)),g:median(L.map(x=>x.g))}:null}
+function renderPriceCheck(){
+  const all=pcSummary(null);
+  $('pcline').innerHTML=!all?'':'Price check: on your last '+all.n+' Pocket Option trade'+(all.n>1?'s':'')+', Pulse\'s price '+(all.r<=1.5?'<span class="win">closely matched</span>':all.r<=3?'<span class="pend">was slightly off</span>':'<span class="loss">was well off</span>')+' the broker\'s opening price (typical gap '+(all.g*100).toFixed(4)+'%, '+all.r.toFixed(1)+'× a normal 1-second move).';
+  const c=pcSummary(curAsset());
+  $('pcwarn').innerHTML=c&&c.n>=3&&c.r>3?'<span class="loss">⚠ On your trades, Pulse\'s prices for '+esc(dispName(curAsset()))+' were well off the broker\'s ('+c.r.toFixed(1)+'× a normal 1-second move). Don\'t trust signals on this pair.</span>':'';
 }
 function finishDeal(o,src){
   if(o.state==='done')return;
@@ -1258,7 +1346,7 @@ async function keepAwake(on){if(PO&&PO.screenOn)PO.screenOn(!!on);try{if(on&&!wl
 function renderAuto(){keepAwake(S.auto);$('auto').textContent='Auto signals: '+(S.auto?'on':'off');$('auto').classList.toggle('on',S.auto)}
 renderAuto();
 $('now').addEventListener('click',()=>{if(pending)return;const a=getA(nowT());if(!a.ready){$('sigline').textContent=a.why;return}const d=decide(a);if(d.go)issue(a);else showWait(a,d.msg||'No clear edge right now — skip this one.')});
-$('resetStats').addEventListener('click',()=>{stats={w:0,l:0,t:0,b:{},tw:0,tl:0,tt:0,sh:stats.sh||[],models:stats.models||{}};computeAT();hist=hist.filter(h=>!h.res);store.set('stats',stats);store.set('hist',hist);renderStats();renderHist()});
+$('resetStats').addEventListener('click',()=>{stats={w:0,l:0,t:0,b:{},tw:0,tl:0,tt:0,sh:stats.sh||[],models:stats.models||{}};computeAT();hist=hist.filter(h=>!h.res);persistStats(true);store.set('hist',hist);renderStats();renderHist()});
 ['bstart','bstake','btarget'].forEach(id=>$(id).addEventListener('change',()=>{bank.start=Math.max(1,+$('bstart').value||10);bank.stake=Math.max(0.1,+$('bstake').value||1);bank.target=Math.max(1,+$('btarget').value||200);store.set('bank',bank);renderBank()}));
 $('bstart').value=bank.start;$('bstake').value=bank.stake;$('btarget').value=bank.target;
 $('resetBank').addEventListener('click',()=>{bank.bal=bank.start;store.set('bank',bank);renderBank()});
@@ -1275,7 +1363,7 @@ function poTick(t,p){const b=lastTickP==null?true:p>lastTickP?true:p<lastTickP?f
 function stopBinance(){if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
 function startFeed(){
   if(pending)voidPending('feed restarted mid-trade');
-  stopBinance();trades=[];gotAny=false;lastTickP=null;shadows=[];$('dot').classList.remove('on');computeAT();if(typeof resetReadings==='function')resetReadings();
+  stopBinance();trades=[];gotAny=false;lastTickP=null;shadows=[];$('dot').classList.remove('on');computeAT();if(typeof resetReadings==='function')resetReadings();try{renderPriceCheck()}catch(e){}
   if(S.src==='po'){if(PO)PO.setAsset(S.poAsset);$('conn').textContent=poState==='live'?'Waiting for '+dispName(S.poAsset)+' prices…':poMsg();startScan();if(poState==='live')loadHistory(S.poAsset);return}
   connectBinance();startScan();loadHistory(S.asset);
 }
@@ -1307,7 +1395,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.6.1';
+let APP_VERSION='2.7.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1315,7 +1403,7 @@ function showUpd(html){$('upd').hidden=!html;$('upd').innerHTML=html||''}
 // ---- automatic install: wait until nothing is running, count down 15 s, install silently, Pulse reopens
 let updReady=null,updCount=null,updSnooze=0,updTimer=null;
 const updBusy=()=>!!pending||[...deals.values()].some(o=>o.state!=='done');
-function flushAll(){try{store.set('stats',stats);store.set('hist',hist);store.set('bank',bank);store.set('risk',risk);saveS()}catch(e){}}
+function flushAll(){try{persistStats(true);store.set('hist',hist);store.set('bank',bank);store.set('risk',risk);saveS()}catch(e){}}
 function updLoop(){
   if(!updReady||!S.autoUpd)return;
   if(Date.now()<updSnooze){showUpd('Pulse '+esc(updReady)+' is ready. Installing automatically in '+Math.ceil((updSnooze-Date.now())/60000)+' min. <button id="updNow" style="min-height:30px;margin-left:6px">Install now</button>');return}
@@ -1388,7 +1476,7 @@ function settle(sig,now){
     else if(sig.res==='loss'){stats.l++;stats.b[k].l++;bank.bal-=bank.stake}
     else stats.t++;
     bank.bal=Math.max(0,bank.bal);
-    store.set('stats',stats);store.set('bank',bank);store.set('hist',hist);
+    persistStats(true);store.set('bank',bank);store.set('hist',hist);
     pending=null;showDone(sig);renderTook();renderStats();renderBank();renderHist();
   }
 }
@@ -1485,7 +1573,9 @@ function syncErr(e){const m=String(e&&e.message||e);
 function packRec(x){return{st:x.st,s:x.s,H:x.H,a:x.a,m:x.m,g:x.g,t:x.t,r:x.r,h:x.h}}
 function unpackRec(o){if(!o||typeof o!=='object'||typeof o.a!=='string'||!(o.H>0)||!(o.t>0)||(o.r!==0&&o.r!==1))return null;if(o.st!=null&&!STRATS[o.st])return null;
   const x={st:o.st||'mom',s:+o.s||0,H:+o.H,a:o.a,g:o.g===0?0:1,t:+o.t,r:o.r};if(o.m)x.m=o.m;if(o.h)x.h=1;return x}
-function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length}}
+function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length,ap:S.autoPick?1:0,src:S.src,w:[curAsset(),...scan.keys()].slice(0,10)}}
+let lastSplitKey='';
+function checkSplit(){if(!S.autoPick)return;const k=[...partnerPairs().out].sort().join(',');if(k!==lastSplitKey){lastSplitKey=k;startScan();renderScan()}}
 async function syncNow(){
   if(!SY.code||syncBusy||(typeof navigator!=='undefined'&&navigator.onLine===false&&SY.last))return;
   syncBusy=true;renderSync();
@@ -1498,15 +1588,18 @@ async function syncNow(){
       if(gen!==syncGen){stale=true;return}         // linked or unlinked meanwhile: start again with the new code
       todo.forEach(x=>x.y=1);sent+=todo.length;if(todo.length<1000)break;
     }
-    let got=0,pages=0,res;
+    let got=0,pages=0,res,cur=SY.cur||0;
     do{                                            // bring in what the other device practised
-      res=await sbRpc('sync_pull',{p_code:code,p_after:SY.cur||0,p_lim:1000});
+      res=await sbRpc('sync_pull',{p_code:code,p_after:cur,p_lim:1000});
       if(gen!==syncGen){stale=true;return}
-      for(const row of res.rows||[]){const [id,dk,rec]=row;if(id>(SY.cur||0))SY.cur=id;if(shKeys.has(dk))continue;const x=unpackRec(rec);if(!x||dkOf(x)!==dk)continue;x.y=1;if(addSh(x))got++}
+      for(const row of res.rows||[]){const [id,dk,rec]=row;if(id>cur)cur=id;if(shKeys.has(dk))continue;const x=unpackRec(rec);if(!x||dkOf(x)!==dk)continue;x.y=1;if(addSh(x))got++}
       syncDevs=res.devices||[];syncTotal=res.total;if(res.now)syncSkew=res.now-Date.now();
     }while((res.rows||[]).length>=1000&&++pages<40);
     if(got){stats.sh.sort((a,b)=>a.t-b.t);trimSh();stratCache.clear();computeAT();renderBrain();renderWinning();if(TABBED&&curTab==='pairs')renderPairs()}
-    if(got||sent)saveStats();
+    if(got)await persistStats(true);else if(sent)saveStats();   // results safely saved first…
+    if(gen!==syncGen){stale=true;return}
+    SY.cur=cur;                                    // …then remember how far we've downloaded
+    checkSplit();
     SY.last=Date.now();SY.err='';SY.got=(SY.got||0)+got;store.set('sync',SY);
   }catch(e){if(gen===syncGen){SY.err=syncErr(e);store.set('sync',SY)}else stale=true}
   finally{syncBusy=false;renderSync();if(stale&&SY.code)setTimeout(()=>{syncNow()},200)}
@@ -1535,6 +1628,8 @@ $('syncWipe').addEventListener('click',async()=>{if(!confirm('Delete the shared 
 setInterval(()=>{syncNow()},60000);setInterval(()=>{try{renderSync()}catch(e){}},20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&SY.code&&Date.now()-(SY.last||0)>20000)syncNow()});
 renderSync();setTimeout(()=>{syncNow()},3000);
+renderDelay();renderPriceCheck();
+window.__pulseT={measureDelay,priceCheck,partnerPairs,candidates,holdsRecent,edgeOf,renderScan,curAsset,nowT,S,setDevs:d=>{syncDevs=d;syncSkew=0},setCode:c=>{SY.code=c},trades:()=>trades,idb:()=>({ok:idbOK,max:shMax})};   // for testing
 window.__pulseCheck=()=>{const sh=stats.sh||[];return{n:sh.length,dup:sh.length-new Set(sh.map(dkOf)).size,unsent:sh.filter(x=>!x.y).length,assets:[...new Set(sh.map(x=>x.a))],btc:sh.filter(x=>x.a==='BTCUSDT').length}};   // read-only, for testing
 
 // ---- phone layout: bottom tabs, reading tiles with small trend lines, pairs list
@@ -1588,7 +1683,7 @@ function renderPairs(){
   const items=pickItems().filter(x=>!(S.noOtc&&x.otc)).sort((a,b)=>((b.payout||0)-(a.payout||0))||(a.otc-b.otc)||a.label.localeCompare(b.label)).slice(0,30);
   $('pairnote').textContent=(S.src==='po'?(poAssets.length?'Pocket Option pairs by payout':'Log in to Pocket Option to see live payouts'):'Binance crypto pairs')+' · proven status for '+expLabel(S.H)+' trades'+(S.autoPick?' · Auto-pick is on':'');
   $('pairlist').innerHTML=items.map(x=>{const sc=pairScore(x.asset),b=sc.best;
-    const st=b&&b.m>0?`<span class="ok">Proven: ${(b.wr*100).toFixed(0)}% wins over ${b.n} practice calls</span> · ${STRATS[b.st]}`:b?`<span class="no">Not proven</span> · best ${(b.wr*100).toFixed(0)}% over ${b.n}, needs ${(sc.be*100).toFixed(0)}%+ after luck`:sc.n?`<span class="no">Learning</span> · ${sc.n} practice calls`:'No practice results yet';
+    const st=b&&b.fade?`<span class="no">Faded</span> · was ahead, but its newest practice results are below ${(sc.be*100).toFixed(0)}%`:b&&b.m>0?`<span class="ok">Proven: ${(b.wr*100).toFixed(0)}% wins over ${b.n} practice calls</span> · ${STRATS[b.st]}`:b?`<span class="no">Not proven</span> · best ${(b.wr*100).toFixed(0)}% over ${b.n}, needs ${(sc.be*100).toFixed(0)}%+ after luck`:sc.n?`<span class="no">Learning</span> · ${sc.n} practice calls`:'No practice results yet';
     return`<button type="button" data-a="${esc(x.asset)}" class="${x.asset===curAsset()?'cur':''}"><span class="pn">${esc(x.label)}${x.otc&&!/otc/i.test(x.label)?' OTC':''}</span><span class="pp ${x.payout&&x.payout<70?'lo':''}">${x.payout?esc(x.payout)+'%':''}</span><span class="ps">${st}</span></button>`}).join('')||'<div class="small mute">No pairs to show.</div>';
 }
 $('pairNoOtc').addEventListener('change',e=>{setNoOtc(e.target.checked);renderPairs()});
