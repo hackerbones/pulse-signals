@@ -168,7 +168,8 @@ class POClient extends EventEmitter {
         open: Number(x.openPrice) || null, close: x.closePrice != null && Number(x.closePrice) > 0 ? Number(x.closePrice) : null,
         profit: x.profit != null ? Number(x.profit) : null,
         openT: this._dealTime(x.openTimestamp, off), closeT: this._dealTime(x.closeTimestamp, off),
-        demo: Number(x.isDemo) === 1, currency: String(x.currency || 'USD')
+        // trust the trade's own flag when present, otherwise the account this session belongs to
+        demo: x.isDemo != null ? (x.isDemo === true || Number(x.isDemo) === 1) : !!this.demo, currency: String(x.currency || 'USD')
       });
     }
     if (out.length || kind === 'openList') this.emit('deals', { kind, deals: out });

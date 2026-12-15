@@ -379,7 +379,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.1</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.1.1</p>
 </main>
 
 <script>
@@ -1050,7 +1050,7 @@ function finishDeal(o,src){
   if(o.close==null||o.open==null){o.res='unknown';renderDeals();return}
   o.res=o.close===o.open?'tie':((o.close>o.open)===(o.dir==='up'))?'win':'loss';
   o.pl=o.res==='win'?o.amount*o.pct/100:o.res==='loss'?-o.amount:0;
-  if(!o.closeT||o.closeT>=appStart-5000){acct[o.res==='win'?'w':o.res==='loss'?'l':'t']++;acct.pl+=o.pl;acct.demo=o.demo;acct.cur=o.currency;recordResult(o.res,o.pl);tgSend('res',(o.res==='win'?'✅ WON ':o.res==='loss'?'❌ LOST ':'➖ TIE ')+money(o.pl,o.currency)+' · '+dispName(o.asset)+' '+(o.dir==='up'?'UP':'DOWN')+'\nSession: '+acct.w+'W '+acct.l+'L · net '+money(acct.pl,acct.cur)+(o.src==='feed'?'\n(result read from the live price)':''));notify('Trade closed: '+(o.res==='win'?'WON':o.res==='loss'?'LOST':'TIE')+' '+money(o.pl,o.currency),dispName(o.asset)+' · '+(o.dir==='up'?'UP':'DOWN'))}
+  if(!o.closeT||o.closeT>=appStart-5000){acct[o.res==='win'?'w':o.res==='loss'?'l':'t']++;acct.pl+=o.pl;acct.demo=poInfo&&poInfo.demo!=null?!!poInfo.demo:o.demo;acct.cur=o.currency;recordResult(o.res,o.pl);tgSend('res',(o.res==='win'?'✅ WON ':o.res==='loss'?'❌ LOST ':'➖ TIE ')+money(o.pl,o.currency)+' · '+dispName(o.asset)+' '+(o.dir==='up'?'UP':'DOWN')+'\nSession: '+acct.w+'W '+acct.l+'L · net '+money(acct.pl,acct.cur)+(o.src==='feed'?'\n(result read from the live price)':''));notify('Trade closed: '+(o.res==='win'?'WON':o.res==='loss'?'LOST':'TIE')+' '+money(o.pl,o.currency),dispName(o.asset)+' · '+(o.dir==='up'?'UP':'DOWN'))}
   showDealDone(o);renderStats();renderDeals();
 }
 function checkDeals(){
@@ -1152,7 +1152,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.1.0';
+let APP_VERSION='2.1.1';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
