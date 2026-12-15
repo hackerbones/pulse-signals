@@ -292,7 +292,7 @@ canvas{width:100%;height:200px;display:block;margin-top:12px}
   <div id="takenline" class="small" style="margin-top:4px"></div>
   <div id="acctline" class="small" style="margin-top:4px"></div>
   <div id="buckets" style="margin-top:8px"></div>
-  <h2 style="margin-top:14px">What's winning <span class="small mute">· practice calls on real prices</span></h2>
+  <h2 style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">What's winning <label class="small" style="display:flex;align-items:center;gap:6px;font-family:Inter,sans-serif;font-weight:400"><input type="checkbox" id="winNoOtc"> Hide OTC</label></h2>
   <div class="scroll"><table id="win" class="stack"><thead><tr><th>Pair</th><th>Expiry</th><th>Strategy</th><th>Wins</th><th>Calls</th><th>vs break-even</th><th></th></tr></thead><tbody></tbody></table></div>
   <div class="small mute" id="winnote"></div>
   <h2 style="margin-top:14px">Best hours to trade <span class="small mute" id="hrsub"></span></h2>
@@ -394,7 +394,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.2</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.2.1</p>
 </main>
 
 <script>
@@ -660,15 +660,16 @@ function openPick(on){$('pickPanel').hidden=!on;$('pickBtn').setAttribute('aria-
 $('pickBtn').addEventListener('click',()=>openPick($('pickPanel').hidden));
 $('pickTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;pickCat=b.dataset.c;renderPick()});
 $('pickQ').addEventListener('input',renderPick);
-$('pickNoOtc').addEventListener('change',e=>{S.noOtc=e.target.checked;saveS();renderPick()});
+$('pickNoOtc').addEventListener('change',e=>setNoOtc(e.target.checked));
 $('pickList').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(S.autoPick){S.autoPick=false;pickNote='';startScan()}
   if(S.src==='po')S.poAsset=b.dataset.a;else S.asset=b.dataset.a;saveS();openPick(false);$('pickQ').value='';renderAssets();startFeed()});
 document.addEventListener('click',e=>{if(!$('pickPanel').hidden&&!e.composedPath().includes($('pick')))openPick(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pickPanel').hidden){openPick(false);$('pickBtn').focus()}});
 const focusHold={};
+$('winNoOtc').checked=!!S.noOtc;$('winNoOtc').addEventListener('change',e=>setNoOtc(e.target.checked));
 function renderWinning(){
   const groups=new Map();
-  for(const x of stats.sh||[]){if(gatesOn()&&x.g===0)continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom')+((x.st||'mom')==='mom'&&x.m==='L'?'L':'');let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(x)}
+  for(const x of stats.sh||[]){if(gatesOn()&&x.g===0)continue;if(S.noOtc&&isOtcAsset(x.a))continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom')+((x.st||'mom')==='mom'&&x.m==='L'?'L':'');let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(x)}
   const rows=[];
   for(const [k,d] of groups){if(d.length<PROOF_N)continue;const [a,H,st0]=k.split('|'),st=st0.replace(/L$/,''),lrn=st0.endsWith('L');const e=edgeOf(d,payoutOf(a));if(e.best)rows.push({a,H:+H,st,lrn,e})}
   rows.sort((x,y)=>y.e.best.m-x.e.best.m);
@@ -788,6 +789,19 @@ function practice(list,buf,asset,now,hold){
 }
 // ---- auto-pick: watch the best-paying pairs at once, move to the one that's really winning
 let scan=new Map(),scanWS=null,lastPickSwitch=0,pickNote='';
+const isOtcAsset=a=>/_otc$/i.test(a)||!!(poAssets.find(z=>z.asset===a)||{}).otc;
+// "Hide OTC" applies everywhere at once: picker, auto-pick, best-payout row, What's winning — and moves off an OTC pair
+function setNoOtc(on){
+  S.noOtc=!!on;saveS();
+  $('pickNoOtc').checked=S.noOtc;$('winNoOtc').checked=S.noOtc;
+  if(S.noOtc&&S.src==='po'&&isOtcAsset(S.poAsset)&&!pending){
+    const real=poAssets.filter(a=>!a.otc&&a.payout>0).sort((a,b)=>b.payout-a.payout)[0];
+    if(real){lastPickSwitch=nowT();S.poAsset=real.asset;saveS();renderAssets();startFeed();poNote('Hide OTC is on: switched to '+dispName(real.asset)+' ('+real.payout+'%).')}
+  }
+  if(S.autoPick){pickNote='';startScan()}
+  if(!$('pickPanel').hidden)renderPick();
+  renderBest();renderScan();renderWinning();
+}
 function candidates(){
   if(S.src==='po')return poAssets.filter(a=>a.payout>=70&&!(S.noOtc&&a.otc)).sort((a,b)=>b.payout-a.payout).slice(0,6).map(a=>a.asset);
   return BIN.map(x=>x[0]);
@@ -851,7 +865,7 @@ function switchTo(asset,note){
   pickNote=note;renderScan();
 }
 function renderScan(){
-  const n=$('picknote');n.hidden=!S.autoPick;n.textContent=S.autoPick?(pickNote||'Auto-pick is watching '+(scan.size+1)+' pairs and will move to the one that wins most.'):'';
+  const n=$('picknote');n.hidden=!S.autoPick;n.textContent=S.autoPick?(pickNote||(S.noOtc&&S.src==='po'&&!scan.size?'Hide OTC is on and no other real-market pair pays 70% or more right now — auto-pick stays on this pair until one does.':'Auto-pick is watching '+(scan.size+1)+' pairs and will move to the one that wins most.')):'';
   $('apBtn').classList.toggle('on',!!S.autoPick);$('apBtn').textContent=S.autoPick?'Auto-pick on':'Auto-pick';
   if(!S.autoPick){renderBest();return}
   const now=nowT();
@@ -915,7 +929,7 @@ function renderBest(){
   const btn=a=>`<button data-a="${esc(a.asset)}" title="Break-even ${(100/(1+a.payout/100)).toFixed(1)}% wins">${esc(a.label)}${a.otc&&!/otc/i.test(a.label)?' OTC':''} · ${esc(a.payout)}%</button>`;
   const r=top(false),o=top(true);
   const cur=poAssets.find(a=>a.asset===S.poAsset);
-  let html='<span class="grp"><span class="lbl">Best payout now:</span>'+r.map(btn).join('')+'</span>'+(o.length?'<span class="grp"><span class="lbl">OTC:</span>'+o.map(btn).join('')+'</span>':'');
+  let html='<span class="grp"><span class="lbl">Best payout now:</span>'+r.map(btn).join('')+'</span>'+(o.length&&!S.noOtc?'<span class="grp"><span class="lbl">OTC:</span>'+o.map(btn).join('')+'</span>':'');
   if(cur&&cur.payout&&cur.payout<70)html+=`<span class="warn">${esc(cur.label)} only pays ${esc(cur.payout)}% — you'd need ${(100/(1+cur.payout/100)).toFixed(0)}% wins to break even. Pick a higher-paying pair.</span>`;
   box.innerHTML=html;
 }
@@ -1201,7 +1215,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.2.0';
+let APP_VERSION='2.2.1';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
