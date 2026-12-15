@@ -125,5 +125,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: www
+      - name: Give GitHub a moment to register the upload
+        run: sleep 30
       - id: deploy
         uses: actions/deploy-pages@v4
