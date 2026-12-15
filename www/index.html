@@ -339,7 +339,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
 <details class="panel" id="settings">
   <summary>Settings</summary>
   <div class="ctl">
-    <label>Strategy<select id="strat"><option value="auto">Auto — whichever is winning</option><option value="mom">Momentum (follow the move)</option><option value="rev">Snap-back (bet it reverses)</option><option value="brk">Breakout (range break)</option></select></label>
+    <label>Strategy<select id="strat"><option value="auto">Auto — whichever is winning</option><option value="mom">Momentum (follow the move)</option><option value="rev">Snap-back (bet it reverses)</option><option value="brk">Breakout (range break)</option><option value="sup">Support bounce (turn at range edge)</option></select></label>
     <label>Custom expiry (seconds)<input id="custom" type="number" min="3" max="3600" inputmode="numeric" placeholder="e.g. 20"></label>
     <label>Min strength to signal: <b id="thrv">40</b><input id="thr" type="range" min="10" max="90" value="40" style="padding:0"></label>
     <label>Your reaction delay (s)<input id="delay" type="number" min="0" max="10" step="0.5" value="2"></label>
@@ -395,7 +395,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.2.2</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or in the Windows app from your own Pocket Option session. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.2.3</p>
 </main>
 
 <script>
@@ -550,14 +550,19 @@ function applyLearned(a,H){
   return Object.assign(a,{m:'L',score:sc,dir:sc>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(sc))*100),notes:a.notes.filter(n=>!/RSI/.test(n)).concat(['Using learned weights'])});
 }
 // ---- strategies: each reads the same market measurements in its own way; practice calls decide which one wins where
-const STRATS={mom:'Momentum',rev:'Snap-back',brk:'Breakout'};
+const STRATS={mom:'Momentum',rev:'Snap-back',brk:'Breakout',sup:'Support bounce'};
 const stratName=(st,learned)=>st==='mom'&&learned?'Learned mix':STRATS[st];
 function stratScores(a){
   const mk=sc=>({dir:sc>=0?'up':'down',strength:Math.round(Math.min(1,Math.abs(sc))*100)});
   const [,flow,,acc,rsi]=a.f;
   let rv=-(0.55*Math.tanh(a.zv/1.2)+0.45*rsi);if(Math.abs(a.zv)<0.8)rv*=0.5;if(a.thin)rv*=0.6;   // stretched move → bet on the snap back
   let bk=a.pos>=0.97?1:a.pos<=0.03?-1:0;bk*=(0.5+0.5*Math.abs(acc))*((bk>0)===(flow>0)?1:0.5);if(a.thin)bk*=0.6;   // fresh high/low of the window → bet it carries on
-  return{mom:mk(a.score),rev:mk(rv*1.4),brk:mk(bk)};
+  // support bounce: price is at the bottom (or top) of its recent range AND has started to turn back
+  let sp=0;const turn=Math.tanh(a.za/1.5);
+  if(a.pos<=0.15&&turn>0.15)sp=(0.4*(0.15-a.pos)/0.15+0.4*turn+0.2*Math.max(0,flow))*1.6;
+  else if(a.pos>=0.85&&turn<-0.15)sp=-(0.4*(a.pos-0.85)/0.15+0.4*-turn+0.2*Math.max(0,-flow))*1.6;
+  if(a.thin)sp*=0.6;
+  return{mom:mk(a.score),rev:mk(rv*1.4),brk:mk(bk),sup:mk(sp)};
 }
 const gatesOn=()=>S.confirm||S.cond;
 function shFor(asset,H,st){
@@ -599,7 +604,8 @@ function gateOf(a){
   if(!a.ready)return null;
   if(S.cond&&a.cond==='flat')return 'market is too flat to move';
   if(S.cond&&a.cond==='spike')return 'sudden spike — waiting for it to settle';
-  if(S.confirm&&((a.dir==='up'&&a.zL<-0.5)||(a.dir==='down'&&a.zL>0.5)))return 'it goes against the '+Math.round(a.N/60)+'-minute trend';
+  // Support bounce turns against the recent move on purpose, so the trend check doesn't apply to it
+  if(S.confirm&&a.st!=='sup'&&((a.dir==='up'&&a.zL<-0.5)||(a.dir==='down'&&a.zL>0.5)))return 'it goes against the '+Math.round(a.N/60)+'-minute trend';
   return null;
 }
 function provenOK(){
@@ -697,7 +703,7 @@ $('win').addEventListener('click',e=>{const b=e.target.closest('button[data-a]')
   if(S.src==='po')S.poAsset=a;else S.asset=a;S.H=H;S.strat='auto';$('strat').value='auto';saveS();drawChips();renderAssets();startFeed();computeAT();renderScan();
   $('sigpanel').scrollIntoView({behavior:'smooth',block:'start'})});
 setInterval(()=>{try{renderWinning()}catch(e){}},5000);
-function trimSh(){if(stats.sh.length>15000)stats.sh.splice(0,stats.sh.length-15000)}
+function trimSh(){if(stats.sh.length>20000)stats.sh.splice(0,stats.sh.length-20000)}
 let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;store.set('stats',stats)},5000)}
 const testHs=()=>[...new Set([S.H,30,60,300,900])];
 // ---- history replay: practice calls on recent past prices, so there's evidence straight away
@@ -720,7 +726,7 @@ async function replay(asset,buf,label){
         const te=t+S.delay*1000,tx=te+H*1000,en=priceAt(buf,te),ex=priceAt(buf,tx),lt=lastTimeAt(buf,tx);
         if(en!=null&&ex!=null&&ex!==en&&lt!=null&&lt>=tx-3000){
           learn(a.f,ex>en?1:0,H);const ss=stratScores(a);
-          for(const st in ss)stats.sh.push({st,s:ss[st].strength,H,a:asset,m:st==='mom'?a.m:undefined,g:gateOf(Object.assign({},a,{dir:ss[st].dir}))?0:1,t:te,h:1,r:resolve(ss[st].dir,en,ex)==='win'?1:0});
+          for(const st in ss)stats.sh.push({st,s:ss[st].strength,H,a:asset,m:st==='mom'?a.m:undefined,g:gateOf(Object.assign({},a,{dir:ss[st].dir,st}))?0:1,t:te,h:1,r:resolve(ss[st].dir,en,ex)==='win'?1:0});
           n++;
         }
       }
@@ -731,7 +737,7 @@ async function replay(asset,buf,label){
   if(!busy)return 0;
   trimSh();saveStats();stratCache.clear();
   replayBusy--;computeAT();renderBrain();renderStats();renderWinning();
-  setReplay(n?'Tested 3 strategies on '+n+' moments across '+testHs().length+' expiries from the last '+Math.round((buf[buf.length-1].t-buf[0].t)/60000)+' min of '+dispName(asset)+' history.':'');
+  setReplay(n?'Tested '+Object.keys(STRATS).length+' strategies on '+n+' moments across '+testHs().length+' expiries from the last '+Math.round((buf[buf.length-1].t-buf[0].t)/60000)+' min of '+dispName(asset)+' history.':'');
   return n;
 }
 // Binance: official 1-second history, including buyer/seller volume
@@ -770,7 +776,7 @@ function practice(list,buf,asset,now,hold){
     if(now-(hold[H]||0)<Math.max(5,H/2)*1000||list.filter(x=>x.H===H).length>=4)continue;
     const a=applyLearned(analyze(buf,now,H),H);if(!a.ready)continue;
     hold[H]=now;const ss=stratScores(a),picks={};
-    for(const st in ss)picks[st]={s:ss[st].strength,dir:ss[st].dir,g:gateOf(Object.assign({},a,{dir:ss[st].dir}))?0:1};
+    for(const st in ss)picks[st]={s:ss[st].strength,dir:ss[st].dir,g:gateOf(Object.assign({},a,{dir:ss[st].dir,st}))?0:1};
     const te=now+S.delay*1000;list.push({H,a:asset,m:a.m,f:a.f,picks,te,tx:te+H*1000,entry:null});
   }
   let changed=false;
@@ -1216,7 +1222,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.2.2';
+let APP_VERSION='2.2.3';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
