@@ -86,6 +86,43 @@ body.compact #hs{font-size:13px}
 #mytrades .dl{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;background:#0f3b4e;border-radius:10px;padding:7px 10px;font-size:14px;border-left:4px solid var(--mute)}
 #mytrades .dl.up{border-left-color:var(--up)}#mytrades .dl.down{border-left-color:var(--down)}
 #mytrades .dl b.w{color:var(--up)}#mytrades .dl b.l{color:var(--down)}#mytrades .dl .t{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700}
+/* ---- phone layout: bottom tabs */
+body:not(.tabbed) #tabbar,body:not(.tabbed) #readings,body:not(.tabbed) #pairsec{display:none}
+body.tabbed main{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+body.tabbed main>[data-t]{display:none}
+body.tabbed[data-tab=sig] main>[data-t=sig],body.tabbed[data-tab=res] main>[data-t=res],body.tabbed[data-tab=pairs] main>[data-t=pairs],body.tabbed[data-tab=set] main>[data-t=set]{display:block}
+body.tabbed #settings>summary{display:none}
+body.tabbed header{flex-wrap:nowrap;align-items:flex-start}
+body.tabbed header h1{font-size:22px}
+body.tabbed header>div:last-child{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+body.tabbed #wm{margin-bottom:0}body.tabbed #clock{font-size:17px!important;line-height:1.2}body.tabbed #tzlabel{display:none}
+body.tabbed #hs{display:none}
+body.tabbed #reasons,body.tabbed #livesec .gauges{display:none}
+body.tabbed #sigcard{grid-template-columns:minmax(0,1fr)!important}
+body.tabbed #tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:40;background:#082a37;border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 24px #0006}
+body.tabbed.mini #tabbar{display:none}
+#tabbar button{background:none;border:0;border-radius:12px;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute);font-size:12px;font-weight:600;padding:0;position:relative}
+#tabbar button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tabbar button.sel{color:var(--ink);background:#0f3b4e}
+#tabbar button .badge{position:absolute;top:6px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:var(--acc);display:none}
+#tabbar button.alert .badge{display:block}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{background:#0f3b4e;border:1px solid var(--line);border-radius:12px;padding:8px 10px;color:var(--mute);border-left:3px solid var(--line)}
+.tile.up{border-left-color:var(--up)}.tile.down{border-left-color:var(--down)}
+.tile .tk{font-size:12px;display:flex;justify-content:space-between;gap:6px}
+.tile .tv{font-family:"Space Grotesk",Inter,sans-serif;font-size:19px;font-weight:700;color:var(--ink);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .ts{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.up .ts{color:var(--up)}.tile.down .ts{color:var(--down)}
+.tile svg{display:block;width:100%;height:26px;margin-top:4px;stroke:var(--mute);fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.tile.up svg{stroke:var(--up)}.tile.down svg{stroke:var(--down)}
+#pairlist{display:grid;gap:6px;margin-top:8px}
+#pairlist button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;font-weight:400;padding:8px 12px;min-height:56px;border-radius:12px;align-items:center}
+#pairlist button.cur{outline:2px solid var(--up)}
+#pairlist .pn{font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pairlist .pp{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;font-size:18px;text-align:right}
+#pairlist .pp.lo{color:var(--down)}
+#pairlist .ps{font-size:12px;color:var(--mute);grid-column:1/-1}
+#pairlist .ps .ok{color:var(--up);font-weight:600}#pairlist .ps .no{color:var(--wait)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -265,7 +302,11 @@ header h1{margin:0;font-size:30px;line-height:1.05}
 .ofi i{position:absolute;top:-4px;width:4px;height:18px;background:var(--ink);left:50%}
 canvas{width:100%;height:200px;display:block;margin-top:12px}
 </style>
-<section class="panel">
+<section class="panel" id="readings" aria-label="Readings">
+  <h2 style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">Readings <span class="small mute" id="rdsub"></span></h2>
+  <div class="tiles" id="tiles"></div>
+</section>
+<section class="panel" id="livesec">
   <h2>Live market</h2>
   <div class="gauges">
     <div class="g"><div class="small mute">Price</div><div class="big" id="gp">—</div><div class="small mute" id="gtps">— trades/s</div></div>
@@ -338,6 +379,12 @@ canvas{width:100%;height:200px;display:block;margin-top:12px}
 .ctl label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotesk",Inter,sans-serif;font-size:17px}
 </style>
+<section class="panel" id="pairsec">
+  <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">Pairs <label class="small" style="display:flex;align-items:center;gap:6px;font-family:Inter,sans-serif;font-weight:400"><input type="checkbox" id="pairNoOtc"> Hide OTC</label></h2>
+  <div class="small mute" id="pairnote"></div>
+  <div id="pairlist"></div>
+</section>
+
 <details class="panel" id="settings">
   <summary>Settings</summary>
   <div class="ctl">
@@ -397,7 +444,13 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.4.1</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.5.0</p>
+<nav id="tabbar" aria-label="Sections">
+  <button type="button" data-tab="sig"><span class="badge"></span><svg viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>Signal</button>
+  <button type="button" data-tab="res"><span class="badge"></span><svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="14"/><rect x="16" y="9" width="4" height="11"/></svg>Results</button>
+  <button type="button" data-tab="pairs"><span class="badge"></span><svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Pairs</button>
+  <button type="button" data-tab="set"><span class="badge"></span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+</nav>
 </main>
 
 <script>
@@ -710,7 +763,7 @@ function renderWinning(){
 $('win').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;
   const a=b.dataset.a,H=+b.dataset.h;if(S.autoPick){S.autoPick=false;pickNote='';startScan()}
   if(S.src==='po')S.poAsset=a;else S.asset=a;S.H=H;S.strat='auto';$('strat').value='auto';saveS();drawChips();renderAssets();startFeed();computeAT();renderScan();
-  $('sigpanel').scrollIntoView({behavior:'smooth',block:'start'})});
+  if(TABBED)setTab('sig');else $('sigpanel').scrollIntoView({behavior:'smooth',block:'start'})});
 setInterval(()=>{try{renderWinning()}catch(e){}},5000);
 function trimSh(){if(stats.sh.length>20000)stats.sh.splice(0,stats.sh.length-20000)}
 let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;store.set('stats',stats)},5000)}
@@ -1171,7 +1224,7 @@ function showDone(s){
   $('done').className=s.res;$('donet').textContent='Trade done: '+word;
   const money=s.res==='win'?'+$'+(bank.stake*S.payout/100).toFixed(2):s.res==='loss'?'-$'+bank.stake.toFixed(2):'$0.00';
   $('doned').textContent=(s.dir==='up'?'UP':'DOWN')+' '+dispName(s.asset)+' · '+expLabel(s.H)+' · '+fp(s.entry)+' → '+fp(s.exit)+' · closed '+fmt(s.tx)+' · '+money+' on a $'+bank.stake.toFixed(2)+' stake'+(s.taken?' · you took this one':'');
-  doneUntil=nowT()+5000;doneSound(s.res);
+  doneUntil=nowT()+5000;doneSound(s.res);if(typeof tabAlert==='function')tabAlert('res');
   try{navigator.vibrate&&navigator.vibrate(s.res==='win'?[80,60,80]:s.res==='loss'?[400]:[150])}catch(e){}
   if(document.hidden){document.title=(s.res==='win'?'✓ WON':s.res==='loss'?'✗ LOST':'TIE')+' — Pulse signals'}
 }
@@ -1199,7 +1252,7 @@ function poTick(t,p){const b=lastTickP==null?true:p>lastTickP?true:p<lastTickP?f
 function stopBinance(){if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
 function startFeed(){
   if(pending)voidPending('feed restarted mid-trade');
-  stopBinance();trades=[];gotAny=false;lastTickP=null;shadows=[];$('dot').classList.remove('on');computeAT();
+  stopBinance();trades=[];gotAny=false;lastTickP=null;shadows=[];$('dot').classList.remove('on');computeAT();if(typeof resetReadings==='function')resetReadings();
   if(S.src==='po'){if(PO)PO.setAsset(S.poAsset);$('conn').textContent=poState==='live'?'Waiting for '+dispName(S.poAsset)+' prices…':poMsg();startScan();if(poState==='live')loadHistory(S.poAsset);return}
   connectBinance();startScan();loadHistory(S.asset);
 }
@@ -1231,7 +1284,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.4.1';
+let APP_VERSION='2.5.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1285,6 +1338,7 @@ function issue(a){
   lastSig=t0;beep(a.dir==='up');notify((a.dir==='up'?'BUY ▲ ':'SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H),(STRATS[a.st]||'')+' · strength '+a.strength+' · stake $'+stakeNow().toFixed(2)+' · enter now');
   phoneSend('sig',(a.dir==='up'?'🟢 BUY ▲ ':'🔴 SELL ▼ ')+dispName(curAsset())+' · '+expLabel(S.H)+'\n'+(STRATS[a.st]||'Signal')+' · strength '+a.strength+' · payout '+S.payout+'% · stake $'+stakeNow().toFixed(2)+'\nEnter now — signal at '+fmt(t0)+' ('+tzLabel()+')');try{navigator.vibrate&&navigator.vibrate(a.dir==='up'?[120]:[120,80,120])}catch(e){}
   renderHist();renderTook();
+  if(typeof setTab==='function'&&TABBED&&curTab!=='sig')setTab('sig');
 }
 function showWait(a,msg){$('dir').className='wait';$('dir').textContent='WAIT';$('sigline').textContent=msg;paintA(a)}
 function paintA(a){
@@ -1323,7 +1377,7 @@ function tick(){
   if(!gotAny)shadows=[];
   if(!gotAny)return;
   const a=getA(now);lastA=a;
-  runShadows(a,now);
+  runShadows(a,now);renderTiles(a,now);
   if(a.ready){
     $('gp').textContent=fp(a.p);$('gtps').textContent=a.tps.toFixed(1)+(S.src==='po'?' ticks/s':' trades/s');
     $('gv').textContent=(a.vel>=0?'+':'-')+fv(Math.abs(a.vel))+'/s';
@@ -1381,6 +1435,66 @@ function renderBank(){
 function renderHist(){
   $('hist').tBodies[0].innerHTML=hist.slice(0,S.compact?10:30).map(h=>`<tr><td>${fmt(h.t0)}</td><td>${esc(dispName(h.asset))}</td><td class="${h.dir==='up'?'win':'loss'}">${h.dir==='up'?'UP':'DOWN'}</td><td>${expLabel(h.H)}</td><td>${h.str}</td><td>${fp(h.entry)} → ${fp(h.exit)}</td><td class="${h.res==='win'?'win':h.res==='loss'?'loss':'pend'}">${h.res==='void'?'not scored':h.res||'pending'}${h.taken?' ✓':''}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">No signals yet.</td></tr>';
 }
+
+// ---- phone layout: bottom tabs, reading tiles with small trend lines, pairs list
+const TABBED=!!((PO&&PO.mobile)||(window.matchMedia&&matchMedia('(max-width:700px) and (pointer:coarse)').matches));
+let curTab='sig';
+function setTab(t){
+  if(!TABBED)return;curTab=t;document.body.dataset.tab=t;
+  document.querySelectorAll('#tabbar button').forEach(b=>{b.classList.toggle('sel',b.dataset.tab===t);if(b.dataset.tab===t)b.classList.remove('alert')});
+  if(t==='pairs')renderPairs();if(t==='res'){renderStats();renderWinning()}
+  window.scrollTo(0,0);setTimeout(()=>{try{draw()}catch(e){}},30);
+}
+function tabAlert(t){if(TABBED&&curTab!==t){const b=document.querySelector('#tabbar button[data-tab="'+t+'"]');if(b)b.classList.add('alert')}}
+if(TABBED){
+  document.body.classList.add('tabbed');
+  const put=(el,t)=>{if(el)el.dataset.t=t};
+  put($('srcpanel'),'sig');put($('sigpanel'),'sig');put($('readings'),'sig');put($('livesec'),'sig');
+  put($('score').closest('section'),'res');put($('bal').closest('section'),'res');put($('hist').closest('section'),'res');
+  put($('pairsec'),'pairs');put($('settings'),'set');put(document.querySelector('main>p'),'set');
+  $('settings').open=true;
+  $('tabbar').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)setTab(b.dataset.tab)});
+  $('hs').addEventListener('click',e=>{e.preventDefault();setTab('res')});
+  setTab('sig');
+}
+// readings: one sample a second, the last 60 seconds drawn as a small line
+const RD=[['p','Price'],['zv','Velocity'],['za','Acceleration'],['ofi','Order flow'],['ze','Trend (EMA)'],['rsi','RSI 14s']];
+let rdHist={},rdLast=0;
+function resetReadings(){rdHist={};rdLast=0;if(TABBED){$('tiles').innerHTML='';$('rdsub').textContent=''}}
+function spark(v){if(v.length<2)return'<svg viewBox="0 0 100 26" preserveAspectRatio="none"></svg>';let mn=Math.min(...v),mx=Math.max(...v);if(mx===mn){mx+=1;mn-=1}
+  return'<svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline points="'+v.map((y,i)=>(i*100/(v.length-1)).toFixed(1)+','+(24-(y-mn)/(mx-mn)*22).toFixed(1)).join(' ')+'"/></svg>'}
+function renderTiles(a,now){
+  if(!TABBED||!a.ready||now-rdLast<1000)return;rdLast=now;
+  const vals={p:a.p,zv:a.zv,za:a.za,ofi:a.ofi,ze:a.ze,rsi:a.rsi};
+  for(const [k] of RD){(rdHist[k]=rdHist[k]||[]).push(vals[k]);if(rdHist[k].length>60)rdHist[k].shift()}
+  if(curTab!=='sig'||document.body.classList.contains('mini'))return;
+  const ph=rdHist.p,pm=ph.length>1?ph[ph.length-1]-ph[0]:0,po=S.src==='po';
+  const lean=x=>x>0.15?'up':x<-0.15?'down':'';
+  const row={
+    p:[fp(a.p),pm>0?'up':pm<0?'down':'',(pm>0?'Up':pm<0?'Down':'Flat')+' over '+ph.length+'s · '+a.tps.toFixed(1)+(po?' ticks/s':' trades/s')],
+    zv:[(a.zv>=0?'+':'')+a.zv.toFixed(2)+'σ',a.zv>0.3?'up':a.zv<-0.3?'down':'',a.zv>0.3?'Rising':a.zv<-0.3?'Falling':'Flat'],
+    za:[(a.za>=0?'+':'')+a.za.toFixed(2)+'σ',a.za>0.3?'up':a.za<-0.3?'down':'',a.za>0.3?'Speeding up':a.za<-0.3?'Slowing down':'Steady'],
+    ofi:[(a.ofi>=0?'+':'')+(a.ofi*100).toFixed(0)+'%',lean(a.ofi),a.ofi>0.15?(po?'More up ticks':'Buyers ahead'):a.ofi<-0.15?(po?'More down ticks':'Sellers ahead'):'Balanced'],
+    ze:[(a.ze>=0?'+':'')+a.ze.toFixed(2)+'σ',a.ze>0.3?'up':a.ze<-0.3?'down':'',a.ze>0.3?'Uptrend':a.ze<-0.3?'Downtrend':'Sideways'],
+    rsi:[a.rsi.toFixed(0),a.rsi>70?'up':a.rsi<30?'down':'',a.rsi>70?'Overbought':a.rsi<30?'Oversold':'Neutral']};
+  $('rdsub').textContent=dispName(curAsset())+' · last '+ph.length+'s';
+  $('tiles').innerHTML=RD.map(([k,l])=>{const r=row[k];return`<div class="tile ${r[1]}"><div class="tk"><span>${l}</span></div><div class="tv">${esc(r[0])}</div><div class="ts">${esc(r[2])}</div>${spark(rdHist[k])}</div>`}).join('');
+}
+// pairs: highest payout first, with whether practice results have proven each one for the current expiry
+function renderPairs(){
+  if(!TABBED)return;
+  $('pairNoOtc').checked=!!S.noOtc;
+  const items=pickItems().filter(x=>!(S.noOtc&&x.otc)).sort((a,b)=>((b.payout||0)-(a.payout||0))||(a.otc-b.otc)||a.label.localeCompare(b.label)).slice(0,30);
+  $('pairnote').textContent=(S.src==='po'?(poAssets.length?'Pocket Option pairs by payout':'Log in to Pocket Option to see live payouts'):'Binance crypto pairs')+' · proven status for '+expLabel(S.H)+' trades'+(S.autoPick?' · Auto-pick is on':'');
+  $('pairlist').innerHTML=items.map(x=>{const sc=pairScore(x.asset),b=sc.best;
+    const st=b&&b.m>0?`<span class="ok">Proven: ${(b.wr*100).toFixed(0)}% wins over ${b.n} practice calls</span> · ${STRATS[b.st]}`:b?`<span class="no">Not proven</span> · best ${(b.wr*100).toFixed(0)}% over ${b.n}, needs ${(sc.be*100).toFixed(0)}%+ after luck`:sc.n?`<span class="no">Learning</span> · ${sc.n} practice calls`:'No practice results yet';
+    return`<button type="button" data-a="${esc(x.asset)}" class="${x.asset===curAsset()?'cur':''}"><span class="pn">${esc(x.label)}${x.otc&&!/otc/i.test(x.label)?' OTC':''}</span><span class="pp ${x.payout&&x.payout<70?'lo':''}">${x.payout?esc(x.payout)+'%':''}</span><span class="ps">${st}</span></button>`}).join('')||'<div class="small mute">No pairs to show.</div>';
+}
+$('pairNoOtc').addEventListener('change',e=>{setNoOtc(e.target.checked);renderPairs()});
+$('pairlist').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;
+  if(S.autoPick){S.autoPick=false;pickNote='';startScan()}
+  if(S.src==='po')S.poAsset=b.dataset.a;else S.asset=b.dataset.a;saveS();renderAssets();startFeed();renderScan();setTab('sig')});
+setInterval(()=>{if(TABBED&&curTab==='pairs')try{renderPairs()}catch(e){}},5000);
 
 // chart
 const cv=$('chart');
