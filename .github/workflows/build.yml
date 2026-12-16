@@ -26,8 +26,11 @@ jobs:
       - run: npm install
       - name: Create Android project
         run: npx cap add android
-      - name: Allow vibration alerts
-        run: sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />#' android/app/src/main/AndroidManifest.xml
+      - name: Allow vibration alerts, and let Pulse find the Pocket Option app
+        run: |
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />#' android/app/src/main/AndroidManifest.xml
+          # let Pulse see whether the Pocket Option app is installed (Android 11+ package visibility)
+          sed -i 's#<application#<queries>\n        <package android:name="com.pocketoption.broker" />\n        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>\n    </queries>\n    <application#' android/app/src/main/AndroidManifest.xml
       - name: Use app icon
         run: |
           for d in android/app/src/main/res/mipmap-*; do

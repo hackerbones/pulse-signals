@@ -116,6 +116,9 @@ body.tabbed.mini #tabbar{display:none}
 #tabbar button{background:none;border:0;border-radius:12px;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute);font-size:12px;font-weight:600;padding:0;position:relative}
 #tabbar button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tabbar button.sel{color:var(--ink);background:#0f3b4e}
+body.tabbed.hasPO #tabbar{grid-template-columns:repeat(5,minmax(0,1fr))}
+#tabPO{color:var(--up)!important;line-height:1.1;text-align:center}
+#poTop{min-height:40px;padding:0 14px;border-color:var(--up);color:var(--up);font-weight:700;white-space:nowrap}
 #tabbar button .badge{position:absolute;top:6px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:var(--acc);display:none}
 #tabbar button.alert .badge{display:block}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -183,7 +186,7 @@ header h1{margin:0;font-size:30px;line-height:1.05}
 #clock{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-size:26px}
 </style>
 <header>
-  <div><h1>Pulse signals</h1><div class="small mute"><span id="dot" class="dot"></span><span id="conn">Connecting…</span></div></div>
+  <div style="display:flex;align-items:center;gap:14px"><button id="poTop" type="button" hidden title="Open the Pocket Option window">Open Pocket Option</button><div><h1>Pulse signals</h1><div class="small mute"><span id="dot" class="dot"></span><span id="conn">Connecting…</span></div></div></div>
   <a id="hs" href="#score" title="Scoreboard"></a>
   <div style="text-align:right"><div id="wm" class="wm" aria-label="Window size"><button data-m="mini" title="Small window that stays on top">Mini</button><button data-m="normal" title="Normal size">Normal</button><button data-m="max" title="Fill the screen">Full</button></div><div id="clock">--:--:--</div><div class="small mute" id="tzlabel">UTC+1</div></div>
 </header>
@@ -535,6 +538,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <button type="button" data-tab="res"><span class="badge"></span><svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="14"/><rect x="16" y="9" width="4" height="11"/></svg>Results</button>
   <button type="button" data-tab="pairs"><span class="badge"></span><svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Pairs</button>
   <button type="button" data-tab="set"><span class="badge"></span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+  <button type="button" id="tabPO" hidden title="Open the Pocket Option app"><svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><line x1="20" y1="4" x2="11" y2="13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Pocket Option</button>
 </nav>
 </main>
 
@@ -627,7 +631,14 @@ function setMode(m,fromLoad){
   setTimeout(()=>{try{draw()}catch(e){}},50);
 }
 $('wm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)setMode(b.dataset.m)});
+function toast(msg){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');
+  el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(110px + env(safe-area-inset-bottom,0px));z-index:90;background:#0b3446;border:1px solid var(--line);border-radius:12px;padding:10px 14px;max-width:calc(100vw - 32px);box-shadow:0 8px 24px #0008';document.body.appendChild(el)}
+  el.textContent=msg;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{el.hidden=true},4000)}
 if(PO&&PO.mobile)document.querySelectorAll('.pconly').forEach(e=>e.hidden=true);
+// one tap to Pocket Option: bottom tab on the phone (opens the Pocket Option app), top-left button on the PC (Pulse's Pocket Option window)
+if(PO&&PO.mobile&&PO.openApp){document.body.classList.add('hasPO');$('tabPO').hidden=false;
+  $('tabPO').addEventListener('click',()=>PO.openApp().then(r=>{if(r&&r.opened==='web')toast('The Pocket Option app isn\'t installed, so its website opened instead.')}).catch(()=>toast('Couldn\'t open Pocket Option.')))}
+if(PO&&!PO.mobile&&PO.openLogin){$('poTop').hidden=false;$('poTop').addEventListener('click',()=>PO.openLogin().catch(()=>{}))}
 if(PO&&PO.mobile){const t={mini:'Just the signal card. Keeps the screen on.',normal:'Everything',max:'Hide the phone\'s status bar. Keeps the screen on.'};document.querySelectorAll('#wm button').forEach(b=>b.title=t[b.dataset.m])}
 else if(!PO){$('wm').querySelector('[data-m=mini]').title='Just the signal card';$('wm').querySelector('[data-m=max]').title='Full screen'}
 document.addEventListener('fullscreenchange',()=>{if(!PO&&!document.fullscreenElement&&S.mode==='max')setMode('normal',true)});
@@ -923,7 +934,7 @@ function migrate2104(){
     stats.models={};stats.flags={};
     S.delayMeas=[];if(S.autoDelay)S.delay=2;$('delay').value=S.delay;
     S.mig2104=Date.now();saveS();persistStats(true);stratCache.clear();computeAT();renderBrain();renderWinning();renderDelay();
-    setReplay((before-stats.sh.length).toLocaleString()+' practice results from scrambled Pocket Option history were removed. Pulse is practising those hours again.');
+    const gone=before-stats.sh.length;if(gone>0)setReplay(gone.toLocaleString()+' practice results from scrambled Pocket Option history were removed. Pulse is practising those hours again.');
   }catch(e){S.mig2104=Date.now();saveS()}
 }
 (async()=>{try{
@@ -1619,7 +1630,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.4';
+let APP_VERSION='2.10.5';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1862,7 +1873,10 @@ if(PO&&PO.winPrefs){
 }
 $('pnlChk').checked=!!S.pnlOn;$('pnlChk').addEventListener('change',e=>{S.pnlOn=e.target.checked;saveS();renderPnl()});
 // drag it anywhere; the spot is remembered
-function pnlPlace(x,y){const el=$('pnl'),r=el.getBoundingClientRect();x=Math.max(4,Math.min(innerWidth-r.width-4,x));y=Math.max(4,Math.min(innerHeight-r.height-4,y));
+function pnlPlace(x,y){const el=$('pnl'),r=el.getBoundingClientRect();let maxY=innerHeight-r.height-4;
+  // on phones the tabs sit at the bottom: the panel stops just above them
+  if(document.body.classList.contains('tabbed')){const t=$('tabbar').getBoundingClientRect();if(t.height>0&&t.top>innerHeight/2)maxY=Math.min(maxY,t.top-r.height-6)}
+  x=Math.max(4,Math.min(innerWidth-r.width-4,x));y=Math.max(4,Math.min(maxY,y));
   el.classList.remove('def');el.style.left=x+'px';el.style.top=y+'px';el.style.right='auto';el.style.bottom='auto';return{x,y}}
 function pnlClamp(){if(PNL.pos)PNL.pos=pnlPlace(PNL.pos.x,PNL.pos.y)}
 (()=>{let drag=null;const bar=$('pnlbar');

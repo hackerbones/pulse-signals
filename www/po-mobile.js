@@ -228,6 +228,7 @@
     },
     requestHistory: function (asset, seconds, before) { reqHistory(asset, seconds, before); return Promise.resolve(); },
     openLogin: function () { return P.openLogin(); },
+    openApp: function () { try { return Promise.resolve(P.openPocketOption()); } catch (e) { return Promise.reject(e); } },
     // background check (every 15 minutes, even with Pulse closed) that the linked PC is still practising
     setWatchdog: function (o) { return P.setWatchdog ? P.setWatchdog(o || {}).catch(function () {}) : Promise.resolve(); },
     on: function (ch, cb) { if (/^po:/.test(ch)) (handlers[ch] = handlers[ch] || []).push(cb); }

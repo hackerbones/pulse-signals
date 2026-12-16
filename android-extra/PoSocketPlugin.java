@@ -4,6 +4,9 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.view.View;
@@ -123,6 +126,44 @@ public class PoSocketPlugin extends Plugin {
         Window win = getActivity().getWindow();
         WindowInsetsControllerCompat ic = WindowCompat.getInsetsController(win, win.getDecorView());
         if (fullScreen) ic.hide(WindowInsetsCompat.Type.systemBars()); else ic.show(WindowInsetsCompat.Type.systemBars());
+    }
+
+    // Opens the installed Pocket Option app; if it isn't installed, opens Pocket Option's website in the browser.
+    @PluginMethod
+    public void openPocketOption(PluginCall call) {
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+        Intent launch = pm.getLaunchIntentForPackage("com.pocketoption.broker");
+        if (launch == null) {
+            try {
+                Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
+                    String pkg = ri.activityInfo.packageName;
+                    String label = String.valueOf(ri.loadLabel(pm)).toLowerCase();
+                    if (pkg.equals(ctx.getPackageName()) || pkg.contains("analytics")) continue;
+                    if (pkg.contains("pocketoption") || label.contains("pocket option") || label.contains("pocket broker")) {
+                        launch = pm.getLaunchIntentForPackage(pkg);
+                        if (launch != null) break;
+                    }
+                }
+            } catch (Exception e) { /* fall back to the website */ }
+        }
+        JSObject r = new JSObject();
+        try {
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(launch);
+                r.put("opened", "app");
+            } else {
+                Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse("https://pocketoption.com/en/cabinet/"));
+                v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(v);
+                r.put("opened", "web");
+            }
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Couldn't open Pocket Option");
+        }
     }
 
     @PluginMethod
