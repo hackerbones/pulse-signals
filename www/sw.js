@@ -1,5 +1,5 @@
 // Keeps the app shell available offline. Live prices always come from the network.
-const CACHE = 'pulse-v8';
+const CACHE = 'pulse-v9';
 const SHELL = ['./', 'index.html', 'po-mobile.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

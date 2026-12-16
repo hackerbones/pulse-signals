@@ -88,18 +88,28 @@ body.compact #hs{font-size:13px}
 #mytrades .dl b.w{color:var(--up)}#mytrades .dl b.l{color:var(--down)}#mytrades .dl .t{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700}
 /* ---- phone layout: bottom tabs */
 body:not(.tabbed) #tabbar,body:not(.tabbed) #readings,body:not(.tabbed) #pairsec{display:none}
-body.tabbed main{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 body.tabbed main>[data-t]{display:none}
 body.tabbed[data-tab=sig] main>[data-t=sig],body.tabbed[data-tab=res] main>[data-t=res],body.tabbed[data-tab=pairs] main>[data-t=pairs],body.tabbed[data-tab=set] main>[data-t=set]{display:block}
 body.tabbed #settings>summary{display:none}
+body.tabbed #livesec .gauges{display:none}
+body.tabbed #tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));z-index:40;background:#082a37}
+@media (max-width:700px){
+body.tabbed main{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 body.tabbed header{flex-wrap:nowrap;align-items:flex-start}
 body.tabbed header h1{font-size:22px}
 body.tabbed header>div:last-child{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
 body.tabbed #wm{margin-bottom:0}body.tabbed #clock{font-size:17px!important;line-height:1.2}body.tabbed #tzlabel{display:none}
 body.tabbed #hs{display:none}
-body.tabbed #reasons,body.tabbed #livesec .gauges{display:none}
+body.tabbed #reasons{display:none}
 body.tabbed #sigcard{grid-template-columns:minmax(0,1fr)!important}
-body.tabbed #tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:40;background:#082a37;border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 24px #0006}
+body.tabbed #tabbar{position:fixed;left:0;right:0;bottom:0;border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 24px #0006}
+}
+@media (min-width:701px){
+body.tabbed #tabbar{position:sticky;top:0;margin:0 0 12px;border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px;box-shadow:0 8px 20px #0005}
+body.tabbed #tabbar button{flex-direction:row;min-height:44px;gap:8px;font-size:14px}
+body.tabbed #tabbar button .badge{top:8px;right:12px}
+body.tabbed .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 body.tabbed.mini #tabbar{display:none}
 #tabbar button{background:none;border:0;border-radius:12px;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute);font-size:12px;font-weight:600;padding:0;position:relative}
 #tabbar button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -414,6 +424,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label>Timezone (UTC offset)<select id="tz"></select></label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="compactChk"> Compact layout</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoUpdChk"> Install updates automatically</label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="tabsChk"> Tabs layout (Signal · Results · Pairs · Settings) — off shows everything on one page</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoDelayChk"> Set my reaction delay from my real trades</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoThr"> Auto signal strength (recommended)</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="provenChk"> Proven-only signals</label>
@@ -473,7 +484,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.7.1</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.8.0</p>
 <div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><div class="row" style="justify-content:center;gap:10px"><button id="ftook" type="button">I took it</button><button id="fok" type="button">Got it</button></div></div></div>
 <nav id="tabbar" aria-label="Sections">
   <button type="button" data-tab="sig"><span class="badge"></span><svg viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>Signal</button>
@@ -539,7 +550,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({autoDelay:true,autoUpd:true,alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({tabs:true,autoDelay:true,autoUpd:true,alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -1409,7 +1420,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.7.1';
+let APP_VERSION='2.8.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1678,7 +1689,8 @@ window.__pulseT={issue,hideFlash,notify,measureDelay,priceCheck,partnerPairs,can
 window.__pulseCheck=()=>{const sh=stats.sh||[];return{n:sh.length,dup:sh.length-new Set(sh.map(dkOf)).size,unsent:sh.filter(x=>!x.y).length,assets:[...new Set(sh.map(x=>x.a))],btc:sh.filter(x=>x.a==='BTCUSDT').length}};   // read-only, for testing
 
 // ---- phone layout: bottom tabs, reading tiles with small trend lines, pairs list
-const TABBED=!!((PO&&PO.mobile)||(window.matchMedia&&matchMedia('(max-width:700px) and (pointer:coarse)').matches));
+const TABBED=S.tabs!==false&&!/[?&]layout=page/.test(location.search);
+$('tabsChk').checked=TABBED;$('tabsChk').addEventListener('change',e=>{S.tabs=e.target.checked;saveS();try{flushAll()}catch(x){}Promise.resolve(persistStats(true)).finally(()=>location.reload())});
 let curTab='sig';
 function setTab(t){
   if(!TABBED)return;curTab=t;document.body.dataset.tab=t;
@@ -1689,6 +1701,7 @@ function setTab(t){
 function tabAlert(t){if(TABBED&&curTab!==t){const b=document.querySelector('#tabbar button[data-tab="'+t+'"]');if(b)b.classList.add('alert')}}
 if(TABBED){
   document.body.classList.add('tabbed');
+  document.querySelector('main>header').after($('tabbar'));   // top of the page on a wide window; fixed to the bottom on a phone
   const put=(el,t)=>{if(el)el.dataset.t=t};
   put($('srcpanel'),'sig');put($('sigpanel'),'sig');put($('readings'),'sig');put($('livesec'),'sig');
   put($('score').closest('section'),'res');put($('bal').closest('section'),'res');put($('hist').closest('section'),'res');
