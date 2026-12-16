@@ -80,6 +80,8 @@ body.compact #hs{font-size:13px}
 .hours .hl{font-size:10px;color:var(--mute);text-align:center;height:13px;line-height:13px}
 #win{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
 #win th,#win td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+@media (max-width:480px){#win{font-size:12.5px}#win th,#win td{padding:4px 3px}#win td button{padding:0 8px;min-height:30px}}
 #win .pos{color:var(--up);font-weight:600}#win .neg{color:var(--down)}
 #win button{min-height:30px;font-size:13px;padding:0 10px}
 #mytrades{margin-top:10px;display:grid;gap:6px}
@@ -143,6 +145,7 @@ body.mini #pnl{display:none!important}
 #pnlsum{font-family:"Space Grotesk",Inter,sans-serif;font-size:17px;white-space:nowrap}
 #pnlsum.pos{color:var(--up)}#pnlsum.neg{color:var(--down)}
 #pnlwl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pnldemo{padding:0 10px 8px 30px;margin-top:-4px}
 #pnltog{min-height:30px;min-width:34px;padding:0 8px}
 #pnlbody{padding:0 10px 10px;border-top:1px solid var(--line)}
 #pnlbody .row{margin-top:8px;gap:6px;flex-wrap:nowrap}
@@ -519,6 +522,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
 <div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><button id="fok" type="button">Got it</button><div class="fq"><button id="ftook" type="button">I placed this trade</button><div id="fask" hidden><div class="small">Did you really place this trade on Pocket Option?</div><div class="row" style="justify-content:center;gap:10px"><button id="fyes" type="button">Yes, I placed it</button><button id="fno" type="button">No</button></div></div></div></div></div>
 <div id="pnl" class="def" hidden aria-label="Profit and loss today">
   <div id="pnlbar" title="Drag to move"><span class="grip" aria-hidden="true">⋮⋮</span><b id="pnlsum">Today $0.00</b><span id="pnlwl" class="small mute"></span><button id="pnltog" type="button" aria-expanded="false" aria-label="Show details">▴</button></div>
+  <div id="pnldemo" class="small mute" hidden></div>
   <div id="pnlbody" hidden>
     <div class="row"><input id="pnlamt" type="number" min="0" step="0.5" inputmode="decimal" aria-label="Stake for a trade you log by hand"><button id="pnlwin" type="button">+ Won</button><button id="pnlloss" type="button">− Lost</button></div>
     <div class="small mute" id="pnlhint" style="margin-top:4px"></div>
@@ -863,7 +867,7 @@ function renderWinning(){
     if(b.m>0&&!stats.provenSeen[k]){stats.provenSeen[k]=1;saveStats();
       notify('Proven: '+name,(b.wr*100).toFixed(0)+'% wins over '+b.n+' practice calls');
       phoneSend('proven','🏆 Proven: '+name+'\n'+(b.wr*100).toFixed(0)+'% wins over '+b.n+' practice calls (break-even '+(r.e.be*100).toFixed(0)+'%). Tap Use in "What\'s winning" to trade it.')}
-    else if(b.m<=0&&stats.provenSeen[k]){delete stats.provenSeen[k];saveStats();
+    else if(stats.provenSeen[k]&&(b.m<=-0.01||b.fade)){delete stats.provenSeen[k];saveStats();
       notify('No longer proven: '+name,'Results fell back toward break-even');
       phoneSend('proven','⚠️ No longer proven: '+name+'\nIts results fell back toward break-even ('+(b.wr*100).toFixed(0)+'% now). Stop trading it.')}
   }
@@ -907,6 +911,21 @@ function persistStats(force){
   return Promise.resolve();
 }
 let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;persistStats()},5000)}
+// 2.10.4: Pocket Option history was replayed on scrambled times (a clock bug). Remove those practice results and
+// everything learned from them, so the past hours get practised again properly. Binance history was fine and stays.
+function migrate2104(){
+  if(S.mig2104)return;
+  try{
+    const isPoReplay=x=>x&&x.h&&!/usdt$/.test(x.a||'');
+    const before=(stats.sh||[]).length;stats.sh=(stats.sh||[]).filter(x=>!isPoReplay(x));rebuildShKeys();
+    for(const k of Object.keys(stats.hr||{}))if(!/^[a-z0-9]+usdt\|/.test(k))delete stats.hr[k];
+    for(const k of Object.keys(stats.hist||{}))if(!/^[a-z0-9]+usdt\|/.test(k))delete stats.hist[k];
+    stats.models={};stats.flags={};
+    S.delayMeas=[];if(S.autoDelay)S.delay=2;$('delay').value=S.delay;
+    S.mig2104=Date.now();saveS();persistStats(true);stratCache.clear();computeAT();renderBrain();renderWinning();renderDelay();
+    setReplay((before-stats.sh.length).toLocaleString()+' practice results from scrambled Pocket Option history were removed. Pulse is practising those hours again.');
+  }catch(e){S.mig2104=Date.now();saveS()}
+}
 (async()=>{try{
   if(!window.indexedDB)return;
   await shDB.open();
@@ -915,7 +934,7 @@ let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=
   idbOK=true;shMax=60000;
   stats.sh=stats.sh||[];stats.sh.sort((a,b)=>a.t-b.t);rebuildShKeys();trimSh();
   persistStats(true);stratCache.clear();computeAT();renderWinning();
-}catch(e){}})();
+}catch(e){}finally{migrate2104()}})();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persistStats(true)});
 addEventListener('pagehide',()=>persistStats(true));
 // Expiries practised: 30s, 1m, 5m, 15m, 30m, 1h (plus the one you picked). 10s and shorter are left out: they're noise.
@@ -1000,8 +1019,8 @@ function mergeHistory(asset,hb){
 }
 function runShadows(a,now){shadows=practice(shadows,trades,curAsset(),now,focusHold)}
 // one new practice call every half-expiry (at least 5s) on a pair's data, scored exactly like a real signal
-function practice(list,buf,asset,now,hold){
-  if(buf.length>=20)for(const H of testHs()){
+function practice(list,buf,asset,now,hold,noNew){
+  if(!noNew&&buf.length>=20)for(const H of testHs()){
     if(now-(hold[H]||0)<Math.max(5,H/2)*1000||list.filter(x=>x.H===H).length>=4)continue;
     const a=applyLearned(analyze(buf,now,H),H);if(!a.ready)continue;
     hold[H]=now;const ss=stratScores(a),picks={};
@@ -1090,19 +1109,43 @@ function candidates(){
   return mine.slice(0,lim);
 }
 const payoutOf=a=>{if(S.src==='po'){if(S.payOv&&S.payOv[a])return S.payOv[a];const x=poAssets.find(z=>z.asset===a);if(x&&x.payout)return x.payout}return S.payout};
-function stopScan(){if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}if(PO&&PO.setWatch)PO.setWatch([]).catch(()=>{});scan.clear()}
+// A pair that leaves the watch list keeps streaming ("finishing") until its unfinished practice calls are done,
+// so long expiries (30 min, 1 hour) aren't thrown away when the list changes, a pair switch happens or Pulse restarts.
+const newScan=()=>({buf:[],lastP:null,lastB:true,sh:[],hold:{},a:null});
+const scanKeys=()=>[...scan].filter(([,x])=>!x.drain).map(([a])=>a);   // the pairs really being watched (not just finishing)
+function drainAdd(asset,buf,list){
+  const left=(list||[]).filter(x=>!x.done);if(!left.length||!asset)return;
+  if(asset===curAsset()){shadows=shadows.concat(left.filter(x=>!shadows.includes(x)));return}
+  let x=scan.get(asset);
+  if(!x){x=Object.assign(newScan(),{drain:true});scan.set(asset,x)}
+  x.sh=x.sh.concat(left.filter(y=>!x.sh.includes(y)));
+  if(!x.buf.length&&buf&&buf.length){x.buf=buf;x.lastP=buf[buf.length-1].p}
+}
+function pushWatch(){
+  const keys=[...scan.keys()];
+  if(S.src==='po'){if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}if(PO&&PO.setWatch)PO.setWatch(keys).catch(()=>{});return}
+  if(PO&&PO.setWatch)PO.setWatch([]).catch(()=>{});
+  const k=keys.slice().sort().join('/');
+  if(scanWS&&scanWS.__k===k)return;
+  if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}
+  if(!keys.length)return;
+  try{scanWS=new WebSocket(HOSTS[0].replace('/ws/','/stream?streams=')+keys.map(a=>a+'@aggTrade').join('/'));scanWS.__k=k;
+    scanWS.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}const d=m&&m.data;if(!d||d.p==null||!d.s)return;scanTick(d.s.toLowerCase(),+d.T,+d.p,+d.q,!d.m)};
+    scanWS.onclose=()=>{scanWS=null;if(S.src==='binance')setTimeout(()=>{if(!scanWS&&scan.size)pushWatch()},3000)}}catch(e){}
+}
+function stopScan(){
+  const keep=new Map();
+  for(const [a,x] of scan)if(a!==curAsset()&&x.sh.some(y=>!y.done)){x.drain=true;keep.set(a,x)}
+  scan=keep;pushWatch();
+}
 function startScan(){
   if(!S.autoPick){stopScan();return}
   const c=candidates().filter(a=>a!==curAsset());
-  const keep=new Map();for(const a of c)keep.set(a,scan.get(a)||{buf:[],lastP:null,lastB:true,sh:[],hold:{},a:null});
-  scan=keep;
-  if(S.src==='po'){if(PO&&PO.setWatch)PO.setWatch(c).catch(()=>{});if(poState==='live')c.forEach(a=>loadHistory(a));return}
-  if(scanWS){scanWS.onclose=null;try{scanWS.close()}catch(e){}scanWS=null}
-  if(!c.length)return;
+  const keep=new Map();for(const a of c){const x=scan.get(a)||newScan();x.drain=false;keep.set(a,x)}
+  for(const [a,x] of scan)if(!keep.has(a)&&a!==curAsset()&&x.sh.some(y=>!y.done)){x.drain=true;keep.set(a,x)}
+  scan=keep;pushWatch();
+  if(S.src==='po'){if(poState==='live')c.forEach(a=>loadHistory(a));return}
   (async()=>{for(const a of c)if(S.autoPick&&scan.has(a))await loadHistory(a)})();
-  try{scanWS=new WebSocket(HOSTS[0].replace('/ws/','/stream?streams=')+c.map(a=>a+'@aggTrade').join('/'));
-    scanWS.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}const d=m&&m.data;if(!d||d.p==null||!d.s)return;scanTick(d.s.toLowerCase(),+d.T,+d.p,+d.q,!d.m)};
-    scanWS.onclose=()=>{scanWS=null;if(S.autoPick&&S.src==='binance')setTimeout(()=>{if(!scanWS&&S.autoPick)startScan()},3000)}}catch(e){}
 }
 function scanTick(asset,t,p,q,b){
   const x=scan.get(asset);if(!x)return;
@@ -1120,15 +1163,19 @@ function pairScore(asset){
 }
 function isLive(a,now){const b=a===curAsset()?trades:(scan.get(a)||{}).buf||[];return b.length>0&&b[b.length-1].t>now-10000}
 function scanLoop(){
-  if(!S.autoPick)return;
-  const now=nowT();
-  for(const [asset,x] of scan){if(x.buf.length<20)continue;x.sh=practice(x.sh,x.buf,asset,now,x.hold)}
+  const now=nowT();let gone=false;
+  for(const [asset,x] of scan){
+    if(x.buf.length<20&&!x.sh.length)continue;
+    x.sh=practice(x.sh,x.buf,asset,now,x.hold,!!x.drain||!S.autoPick);
+    if(x.drain&&!x.sh.length){scan.delete(asset);gone=true}
+  }
+  if(gone)pushWatch();
 }
 function autoPick(){
   if(!S.autoPick||pending)return;
   if([...deals.values()].some(o=>o.state!=='done'&&o.asset===curAsset()))return;
   const now=nowT();if(now-lastPickSwitch<120000)return;
-  const all=[curAsset(),...scan.keys()].map(pairScore).filter(s=>isLive(s.asset,now));
+  const all=[curAsset(),...scanKeys()].map(pairScore).filter(s=>isLive(s.asset,now));
   if(all.length<2)return;
   const cur=all.find(s=>s.asset===curAsset());
   const proven=all.filter(s=>s.best&&s.best.m>0).sort((a,b)=>b.best.m-a.best.m);
@@ -1149,11 +1196,11 @@ function switchTo(asset,note){
   pickNote=note;renderScan();
 }
 function renderScan(){
-  const n=$('picknote');n.hidden=!S.autoPick;n.textContent=S.autoPick?((splitInfo?'Sharing the work with your '+splitInfo.who+': it practises '+splitInfo.n+' pair'+(splitInfo.n>1?'s':'')+', so this device watches others. ':'')+pickNote||(S.noOtc&&S.src==='po'&&!scan.size?'Hide OTC is on and no other real-market pair pays 70% or more right now — auto-pick stays on this pair until one does.':'Auto-pick is watching '+(scan.size+1)+' pairs and will move to the one that wins most.')):'';
+  const n=$('picknote');n.hidden=!S.autoPick;n.textContent=S.autoPick?((splitInfo?'Sharing the work with your '+splitInfo.who+': it practises '+splitInfo.n+' pair'+(splitInfo.n>1?'s':'')+', so this device watches others. ':'')+pickNote||(S.noOtc&&S.src==='po'&&!scanKeys().length?'Hide OTC is on and no other real-market pair pays 70% or more right now — auto-pick stays on this pair until one does.':'Auto-pick is watching '+(scanKeys().length+1)+' pairs and will move to the one that wins most.')):'';
   $('apBtn').classList.toggle('on',!!S.autoPick);$('apBtn').textContent=S.autoPick?'Auto-pick on':'Auto-pick';
   if(!S.autoPick){renderBest();return}
   const now=nowT();
-  $('best').innerHTML=[curAsset(),...scan.keys()].map(a=>{const s=pairScore(a),live=isLive(a,now);
+  $('best').innerHTML=[curAsset(),...scanKeys()].map(a=>{const s=pairScore(a),live=isLive(a,now);
     const st=!live?'<span class="mute">waiting for prices</span>':s.best?`<span class="${s.best.m>0?'ok':'lo'}">${(s.best.wr*100).toFixed(0)}% (${s.best.n})</span>`:`<span class="mute">learning ${s.n}</span>`;
     return`<span class="sc ${a===curAsset()?'cur':''}">${esc(dispName(a))} · ${esc(s.payout)}% · ${st}</span>`}).join('');
 }
@@ -1230,7 +1277,7 @@ function renderPO(){
 }
 function poNote(t,bad){const st=$('postatus');st.textContent=t;st.className='small '+(bad?'bad':'mute')}
 if(PO){
-  PO.on('po:status',s=>{const was=poState;poState=s.state;poInfo=s;if(s.state==='live'&&was!=='live'&&S.src==='po'){PO.setAsset(S.poAsset);loadHistory(S.poAsset);if(S.autoPick)startScan();if(!gotAny)$('conn').textContent='Waiting for '+dispName(S.poAsset)+' prices…'}renderPO()});
+  PO.on('po:status',s=>{const was=poState;poState=s.state;poInfo=s;if(s.state==='live'&&was!=='live'&&S.src==='po'){PO.setAsset(S.poAsset);loadHistory(S.poAsset);if(S.autoPick)startScan();else pushWatch();if(!gotAny)$('conn').textContent='Waiting for '+dispName(S.poAsset)+' prices…'}renderPO()});
   PO.on('po:ticks',d=>{if(S.src!=='po')return;if(d.asset===S.poAsset){for(const x of d.ticks)poTick(x[0],x[1])}else for(const x of d.ticks)scanTick(d.asset,x[0],x[1])});
   PO.on('po:history',d=>{if(S.src!=='po'||!d||!Array.isArray(d.ticks))return;
     const hb=[];let lp=null,lb=true;
@@ -1338,14 +1385,21 @@ function rollDay(){
 }
 const stakeNow=()=>Math.max(1,Math.round(balNow()*S.riskPct)/100);
 const dayLimit=()=>Math.max(1,(risk.startBal||balNow())*S.dayLoss/100);
-function recordResult(res,pl){
+// Today's money and losing streak come straight from the Today list: real trades only (demo trades never count),
+// and deleting a wrong entry there takes it off the limit too. `fresh` = a new result just came in (alerts may fire).
+function riskSync(fresh){
   rollDay();
-  risk.pl+=pl;
-  if(res==='loss')risk.streak++;else if(res==='win')risk.streak=0;
-  if(res==='loss'&&risk.streak>=S.breakAfter){risk.breakUntil=Date.now()+15*60e3;phoneSend('warn','⏸ Take a 15-minute break — '+risk.streak+' losses in a row. Signals are paused.');notify('Take a 15-minute break',risk.streak+' losses in a row. Signals are paused for 15 minutes — don\'t chase it.')}
-  if(!risk.unlocked&&risk.pl<=-dayLimit()){risk.locked=true;phoneSend('warn','🛑 Daily loss limit reached — down '+money(risk.pl,'USD').slice(1)+' today. Signals are off until tomorrow.');notify('Daily loss limit reached','You are down '+money(risk.pl,'USD').slice(1)+' today. Signals are off until tomorrow.')}
+  let T;try{T=pnlToday().filter(x=>!x.demo).sort((a,b)=>a.t-b.t)}catch(e){return}
+  const was=risk.streak||0;let streak=0;for(const x of T){if(x.res==='loss')streak++;else if(x.res==='win')streak=0}
+  risk.pl=Math.round(T.reduce((q,x)=>q+x.amt,0)*100)/100;risk.streak=streak;
+  if(!fresh&&streak<S.breakAfter)risk.breakUntil=0;
+  if(fresh&&streak>was&&streak>=S.breakAfter){risk.breakUntil=Date.now()+15*60e3;phoneSend('warn','⏸ Take a 15-minute break — '+risk.streak+' losses in a row. Signals are paused.');notify('Take a 15-minute break',risk.streak+' losses in a row. Signals are paused for 15 minutes — don\'t chase it.')}
+  if(!risk.unlocked&&risk.pl>-dayLimit())risk.locked=false;
+  if(!risk.unlocked&&risk.pl<=-dayLimit()&&!risk.locked&&fresh){risk.locked=true;phoneSend('warn','🛑 Daily loss limit reached — down '+money(risk.pl,'USD').slice(1)+' today. Signals are off until tomorrow.');notify('Daily loss limit reached','You are down '+money(risk.pl,'USD').slice(1)+' today. Signals are off until tomorrow.')}
+  if(!risk.unlocked&&risk.pl<=-dayLimit())risk.locked=true;
   store.set('risk',risk);renderRisk();
 }
+function recordResult(){riskSync(true)}
 function riskBlock(){
   rollDay();
   if(risk.locked&&!risk.unlocked)return 'Daily loss limit reached (down '+money(-risk.pl,'USD').slice(1)+' today). Signals are off until tomorrow.';
@@ -1376,7 +1430,7 @@ function onDeals(d){
     let o=deals.get(x.id);
     if(d.kind==='closed'){
       if(o&&o.state==='done')continue;
-      if(!o){if(!x.closeT||x.closeT<appStart-5000)continue;o=Object.assign({},x);deals.set(x.id,o);linkSignal(o)}
+      if(!o){if(!x.closeT||x.closeT<appStart-5000||x.closeT>Date.now()+120000)continue;o=Object.assign({},x);deals.set(x.id,o);linkSignal(o)}   // only trades that closed since Pulse started
       else{if(x.close!=null)o.close=x.close;if(x.closeT)o.closeT=x.closeT;if(x.open)o.open=x.open}
       finishDeal(o,'server');continue;
     }
@@ -1432,7 +1486,7 @@ function finishDeal(o,src){
   if(o.close==null||o.open==null){o.res='unknown';renderDeals();return}
   o.res=o.close===o.open?'tie':((o.close>o.open)===(o.dir==='up'))?'win':'loss';
   o.pl=o.res==='win'?o.amount*o.pct/100:o.res==='loss'?-o.amount:0;
-  if(!o.closeT||o.closeT>=appStart-5000){acct[o.res==='win'?'w':o.res==='loss'?'l':'t']++;acct.pl+=o.pl;acct.demo=poInfo&&poInfo.demo!=null?!!poInfo.demo:o.demo;acct.cur=o.currency;recordResult(o.res,o.pl);pnlAdd({t:o.closeT||Date.now(),a:dispName(o.asset),res:o.res,amt:o.pl,src:'auto',demo:!!acct.demo,cur:o.currency,key:'d'+o.id});phoneSend('res',(o.res==='win'?'✅ WON ':o.res==='loss'?'❌ LOST ':'➖ TIE ')+money(o.pl,o.currency)+' · '+dispName(o.asset)+' '+(o.dir==='up'?'UP':'DOWN')+'\nSession: '+acct.w+'W '+acct.l+'L · net '+money(acct.pl,acct.cur)+(o.src==='feed'?'\n(result read from the live price)':''));notify('Trade closed: '+(o.res==='win'?'WON':o.res==='loss'?'LOST':'TIE')+' '+money(o.pl,o.currency),dispName(o.asset)+' · '+(o.dir==='up'?'UP':'DOWN'))}
+  if(!o.closeT||o.closeT>=appStart-5000){acct[o.res==='win'?'w':o.res==='loss'?'l':'t']++;acct.pl+=o.pl;acct.demo=poInfo&&poInfo.demo!=null?!!poInfo.demo:o.demo;acct.cur=o.currency;pnlAdd({t:o.closeT||Date.now(),a:dispName(o.asset),res:o.res,amt:o.pl,src:'auto',demo:!!o.demo,cur:o.currency,key:'d'+o.id});phoneSend('res',(o.res==='win'?'✅ WON ':o.res==='loss'?'❌ LOST ':'➖ TIE ')+money(o.pl,o.currency)+' · '+dispName(o.asset)+' '+(o.dir==='up'?'UP':'DOWN')+'\nSession: '+acct.w+'W '+acct.l+'L · net '+money(acct.pl,acct.cur)+(o.src==='feed'?'\n(result read from the live price)':''));notify('Trade closed: '+(o.res==='win'?'WON':o.res==='loss'?'LOST':'TIE')+' '+money(o.pl,o.currency),dispName(o.asset)+' · '+(o.dir==='up'?'UP':'DOWN'))}
   showDealDone(o);renderStats();renderDeals();
 }
 function checkDeals(){
@@ -1473,9 +1527,9 @@ function showDone(s){
   const what=(s.dir==='up'?'UP':'DOWN')+' '+dispName(s.asset)+' · '+expLabel(s.H)+' · '+fp(s.entry)+' → '+fp(s.exit)+' · closed '+fmt(s.tx);
   if(s.taken){                                       // a trade you said you placed: real result
     const word=s.res==='win'?'WON ✓':s.res==='loss'?'LOST ✗':'TIE — stake back';
-    const money=s.res==='win'?'+$'+(bank.stake*S.payout/100).toFixed(2):s.res==='loss'?'-$'+bank.stake.toFixed(2):'$0.00';
+    const {st,pay}=sigStake(s),money=s.res==='win'?'+$'+(st*pay/100).toFixed(2):s.res==='loss'?'-$'+st.toFixed(2):'$0.00';
     $('done').className=s.res;$('donet').textContent='Your trade: '+word;
-    $('doned').textContent=what+' · '+money+' on a $'+bank.stake.toFixed(2)+' stake';
+    $('doned').textContent=what+' · '+money+' on a $'+st.toFixed(2)+' stake (estimated)';
     doneSound(s.res);
     try{navigator.vibrate&&navigator.vibrate(s.res==='win'?[80,60,80]:s.res==='loss'?[400]:[150])}catch(e){}
     if(document.hidden){document.title=(s.res==='win'?'✓ WON':s.res==='loss'?'✗ LOST':'TIE')+' — Pulse signals'}
@@ -1512,9 +1566,28 @@ function addTrade(t,p,q,b){
 }
 function poTick(t,p){const b=lastTickP==null?true:p>lastTickP?true:p<lastTickP?false:lastTickB;lastTickP=p;lastTickB=b;addTrade(t,p,1,b)}
 function stopBinance(){if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
+let feedAsset=null;
+// Unfinished practice calls are saved, so a restart (an update, a crash, closing the app) doesn't throw them away.
+function savePend(){try{const all=shadows.filter(x=>!x.done);for(const x of scan.values())for(const y of x.sh)if(!y.done)all.push(y);
+  store.set('pend',{src:S.src,list:all.slice(-400).map(x=>({H:x.H,a:x.a,m:x.m,f:x.f,picks:x.picks,te:x.te,tx:x.tx,entry:x.entry}))})}catch(e){}}
+function restorePend(){
+  const p=store.get('pend',null);store.set('pend',null);if(!p||p.src!==S.src||!Array.isArray(p.list))return;
+  const now=Date.now(),by=new Map();
+  for(const x of p.list){
+    if(!x||typeof x.a!=='string'||!(x.H>0)||!(x.tx>now-5000)||!Array.isArray(x.f)||!x.picks)continue;
+    if(x.entry==null&&!(x.te>now+1000))continue;              // its entry moment passed while Pulse was closed: can't be scored
+    if(!by.has(x.a))by.set(x.a,[]);by.get(x.a).push(x);
+  }
+  for(const [a,l] of by)drainAdd(a,[],l);
+  pushWatch();
+}
+setInterval(savePend,20000);addEventListener('pagehide',savePend);document.addEventListener('visibilitychange',()=>{if(document.hidden)savePend()});
 function startFeed(){
   if(pending)voidPending('feed restarted mid-trade');
-  stopBinance();trades=[];gotAny=false;lastTickP=null;shadows=[];$('dot').classList.remove('on');computeAT();if(typeof resetReadings==='function')resetReadings();try{renderPriceCheck()}catch(e){}
+  if(feedAsset&&feedAsset!==curAsset())drainAdd(feedAsset,trades.slice(),shadows);
+  const cur=scan.get(curAsset());
+  stopBinance();trades=[];gotAny=false;lastTickP=null;shadows=cur?cur.sh.filter(x=>!x.done):[];if(cur&&cur.drain)scan.delete(curAsset());
+  feedAsset=curAsset();$('dot').classList.remove('on');computeAT();if(typeof resetReadings==='function')resetReadings();try{renderPriceCheck()}catch(e){}
   if(S.src==='po'){if(PO)PO.setAsset(S.poAsset);$('conn').textContent=poState==='live'?'Waiting for '+dispName(S.poAsset)+' prices…':poMsg();startScan();if(poState==='live')loadHistory(S.poAsset);return}
   connectBinance();startScan();loadHistory(S.asset);
 }
@@ -1546,7 +1619,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.3';
+let APP_VERSION='2.10.4';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1554,7 +1627,7 @@ function showUpd(html){$('upd').hidden=!html;$('upd').innerHTML=html||''}
 // ---- automatic install: wait until nothing is running, count down 15 s, install silently, Pulse reopens
 let updReady=null,updCount=null,updSnooze=0,updTimer=null;
 const updBusy=()=>!!pending||[...deals.values()].some(o=>o.state!=='done');
-function flushAll(){try{persistStats(true);store.set('hist',hist);store.set('bank',bank);store.set('risk',risk);saveS()}catch(e){}}
+function flushAll(){try{savePend();persistStats(true);store.set('hist',hist);store.set('bank',bank);store.set('risk',risk);saveS()}catch(e){}}
 function updLoop(){
   if(!updReady||!S.autoUpd)return;
   if(Date.now()<updSnooze){showUpd('Pulse '+esc(updReady)+' is ready. Installing automatically in '+Math.ceil((updSnooze-Date.now())/60000)+' min. <button id="updNow" style="min-height:30px;margin-left:6px">Install now</button>');return}
@@ -1661,9 +1734,8 @@ function settle(sig,now){
     const k=bucketOf(sig.str);stats.b[k]=stats.b[k]||{w:0,l:0};
     if(sig.taken){stats.tw=stats.tw||0;stats.tl=stats.tl||0;stats.tt=stats.tt||0;if(sig.res==='win')stats.tw++;else if(sig.res==='loss')stats.tl++;else stats.tt++}
     if(!(S.src==='po'&&PO))phoneSend('res',(sig.res==='win'?'✅ Signal won ':sig.res==='loss'?'❌ Signal lost ':'➖ Signal tie ')+dispName(sig.asset)+' '+(sig.dir==='up'?'UP':'DOWN')+' · '+expLabel(sig.H));
-    if(sig.taken&&!(S.src==='po'&&PO))recordResult(sig.res,sig.res==='win'?bank.stake*S.payout/100:sig.res==='loss'?-bank.stake:0);
     // a trade you said you took that Pulse can't see in your Pocket Option account: log it from Pulse's own prices
-    if(sig.taken&&!(S.src==='po'&&PO&&[...deals.values()].some(o=>o.sig===sig.id))){const st=PNL.stake>0?PNL.stake:stakeNow(),pay=payoutOf(sig.asset);
+    if(sig.taken&&!(S.src==='po'&&PO&&[...deals.values()].some(o=>o.sig===sig.id))){const {st,pay}=sigStake(sig);
       pnlAdd({t:sig.tx,a:dispName(sig.asset),res:sig.res,amt:sig.res==='win'?st*pay/100:sig.res==='loss'?-st:0,src:'est',key:'s'+sig.id})}
     if(sig.res==='win'){stats.w++;stats.b[k].w++;bank.bal+=bank.stake*S.payout/100}
     else if(sig.res==='loss'){stats.l++;stats.b[k].l++;bank.bal-=bank.stake}
@@ -1678,8 +1750,7 @@ function tick(){
   const now=nowT();
   $('clock').textContent=fmt(now);
   if(deals.size){checkDeals();renderDeals()}
-  if(!gotAny)shadows=[];
-  if(!gotAny)return;
+  if(!gotAny)return;   // (open practice calls are kept while the feed reconnects; they're dropped only once they can't be scored)
   const a=getA(now);lastA=a;
   runShadows(a,now);renderTiles(a,now);
   if(a.ready){
@@ -1741,8 +1812,10 @@ function renderHist(){
 }
 
 // ---- floating profit & loss panel: today's results, logged automatically or by hand
+// the stake for a signal you placed: your Today-panel stake if set, otherwise the suggested one
+function sigStake(sig){return{st:PNL.stake>0?PNL.stake:stakeNow(),pay:payoutOf(sig.asset)}}
 let PNL=store.get('pnl',{e:[],open:false,pos:null});if(!Array.isArray(PNL.e))PNL.e=[];if(!Array.isArray(PNL.gone))PNL.gone=[];
-function pnlDel(x){if(!x)return;if(x.key){PNL.gone.push(x.key);if(PNL.gone.length>400)PNL.gone.splice(0,PNL.gone.length-400)}PNL.e.splice(PNL.e.indexOf(x),1);pnlSave();renderPnl()}
+function pnlDel(x){if(!x)return;if(x.key){PNL.gone.push(x.key);if(PNL.gone.length>400)PNL.gone.splice(0,PNL.gone.length-400)}PNL.e.splice(PNL.e.indexOf(x),1);pnlSave();renderPnl();riskSync(false)}
 const pnlDay=t=>new Date(t+S.tz*3600e3).toISOString().slice(0,10);   // same day as the daily loss limit (your chosen time zone)
 const pnlToday=()=>{const k=pnlDay(Date.now());return PNL.e.filter(x=>pnlDay(x.t)===k)};
 const pnlSave=()=>store.set('pnl',PNL);
@@ -1750,6 +1823,7 @@ function pnlAdd(x){
   if(!x||!['win','loss','tie'].includes(x.res)||!isFinite(x.amt))return;
   if(x.key&&(PNL.e.some(y=>y.key===x.key)||PNL.gone.includes(x.key)))return;   // already logged, or you deleted it
   PNL.e.push(x);if(PNL.e.length>600)PNL.e.splice(0,PNL.e.length-600);pnlSave();renderPnl();
+  if(!x.demo)riskSync(true);
 }
 const m2=v=>(v<0?'−$':'+$')+Math.abs(v).toFixed(2);
 function renderPnl(){
@@ -1758,7 +1832,8 @@ function renderPnl(){
   const sum=R.reduce((q,x)=>q+x.amt,0),w=R.filter(x=>x.res==='win').length,l=R.filter(x=>x.res==='loss').length;
   const dsum=D.reduce((q,x)=>q+x.amt,0),dw=D.filter(x=>x.res==='win').length,dl=D.filter(x=>x.res==='loss').length;
   const sm=$('pnlsum');sm.textContent='Today '+(R.length?m2(sum):'$0.00');sm.className=sum>0.004?'pos':sum<-0.004?'neg':'';
-  $('pnlwl').textContent=(R.length?w+'W '+l+'L'+(w+l?' · '+Math.round(w/(w+l)*100)+'%':''):'no real trades')+(D.length?' · demo '+m2(dsum)+' ('+dw+'W '+dl+'L)':'');
+  $('pnlwl').textContent=R.length?w+'W '+l+'L'+(w+l?' · '+Math.round(w/(w+l)*100)+'%':''):'no real trades';
+  $('pnldemo').hidden=!D.length;$('pnldemo').textContent=D.length?'Demo (not counted): '+m2(dsum)+' · '+dw+'W '+dl+'L':'';
   $('pnlbody').hidden=!PNL.open;$('pnltog').textContent=PNL.open?'▾':'▴';$('pnltog').setAttribute('aria-expanded',PNL.open?'true':'false');
   if(!PNL.open)return;
   if(!$('pnlamt').value)$('pnlamt').value=(PNL.stake>0?PNL.stake:stakeNow()).toFixed(2);
@@ -1799,6 +1874,7 @@ function pnlClamp(){if(PNL.pos)PNL.pos=pnlPlace(PNL.pos.x,PNL.pos.y)}
 })();
 if(PNL.pos)requestAnimationFrame(()=>{try{pnlClamp()}catch(e){}});
 renderPnl();setInterval(()=>{try{renderPnl()}catch(e){}},30000);
+try{riskSync(false)}catch(e){}   // today's limit and streak, worked out again from the Today list (no demo trades)
 
 // ---- sync PC and phone through Supabase: practice results both ways, plus each device's status
 const SB_URL='https://femheuwkcatmtuajnxls.supabase.co',SB_KEY='sb_publishable_sxywzW53ODY8Z5j5jiBWXA_m85vrMlM';
@@ -1826,7 +1902,7 @@ function syncErr(e){const m=String(e&&e.message||e);
 function packRec(x){return{st:x.st,s:x.s,H:x.H,a:x.a,m:x.m,g:x.g,t:x.t,r:x.r,h:x.h}}
 function unpackRec(o){if(!o||typeof o!=='object'||typeof o.a!=='string'||!(o.H>0)||!(o.t>0)||(o.r!==0&&o.r!==1))return null;if(o.st!=null&&!STRATS[o.st])return null;
   const x={st:o.st||'mom',s:+o.s||0,H:+o.H,a:o.a,g:o.g===0?0:1,t:+o.t,r:o.r};if(o.m)x.m=o.m;if(o.h)x.h=1;return x}
-function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length,ap:S.autoPick?1:0,src:S.src,w:[curAsset(),...scan.keys()].slice(0,16),pt:lastLiveT||undefined}}
+function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length,ap:S.autoPick?1:0,src:S.src,w:[curAsset(),...scanKeys()].slice(0,16),pt:lastLiveT||undefined}}
 // totals of ALL shared practice results (server side), refreshed every 5 minutes
 async function fetchSummary(code){
   try{const r=await sbRpc('sync_summary',{p_code:code});if(code!==SY.code)return;applySummary(r)}catch(e){}
@@ -1846,6 +1922,7 @@ function pushWatchdog(){if(PO&&PO.mobile&&PO.setWatchdog)PO.setWatchdog({on:!!(S
 let lastSplitKey='';
 function checkSplit(){if(!S.autoPick)return;const k=[...partnerPairs().out].sort().join(',');if(k!==lastSplitKey){lastSplitKey=k;startScan();renderScan()}}
 async function syncNow(){
+  if(!S.mig2104)return;   // wait for the one-time cleanup, so scrambled results are never sent
   if(!SY.code||syncBusy||(typeof navigator!=='undefined'&&navigator.onLine===false&&SY.last))return;
   syncBusy=true;renderSync();
   const gen=syncGen,code=SY.code;let stale=false;
@@ -1902,7 +1979,7 @@ renderSync();setTimeout(()=>{syncNow()},3000);
 if(PO&&PO.mobile&&PO.setWatchdog){$('watchbox').hidden=false;$('watchChk').checked=!!S.watchPC;
   $('watchChk').addEventListener('change',e=>{S.watchPC=e.target.checked;saveS();pushWatchdog()});setTimeout(pushWatchdog,1500)}
 renderDelay();renderPriceCheck();
-window.__pulseT={uncovered,addIv,queueReplay,levelEval,focusScores,scanLimit,applySummary,renderWinning,getStats:()=>stats,issue,hideFlash,notify,measureDelay,priceCheck,partnerPairs,candidates,holdsRecent,edgeOf,renderScan,curAsset,nowT,S,setDevs:d=>{syncDevs=d;syncSkew=0},setCode:c=>{SY.code=c},trades:()=>trades,idb:()=>({ok:idbOK,max:shMax})};   // for testing
+window.__pulseT={uncovered,addIv,queueReplay,levelEval,focusScores,scanLimit,applySummary,renderWinning,getStats:()=>stats,issue,hideFlash,notify,measureDelay,priceCheck,partnerPairs,candidates,holdsRecent,edgeOf,renderScan,curAsset,nowT,S,setDevs:d=>{syncDevs=d;syncSkew=0},setCode:c=>{SY.code=c},trades:()=>trades,idb:()=>({ok:idbOK,max:shMax}),scan:()=>scan,startScan,stopScan,scanLoop,drainAdd,savePend,restorePend,shadows:()=>shadows,riskSync,risk:()=>risk,pnlAdd,pnlDel,pnl:()=>PNL,onDeals,startFeed,switchTo};   // for testing
 window.__pulseCheck=()=>{const sh=stats.sh||[];return{n:sh.length,dup:sh.length-new Set(sh.map(dkOf)).size,unsent:sh.filter(x=>!x.y).length,assets:[...new Set(sh.map(x=>x.a))],btc:sh.filter(x=>x.a==='BTCUSDT').length}};   // read-only, for testing
 
 // ---- phone layout: bottom tabs, reading tiles with small trend lines, pairs list
@@ -1987,7 +2064,7 @@ new ResizeObserver(draw).observe(cv);
 
 // drop signals left pending from an earlier visit
 hist=hist.filter(h=>h.res);store.set('hist',hist);
-renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();renderWinning();setMode(S.mode||'normal',true);renderScan();renderRisk();setInterval(renderRisk,15000);
+renderAssets();renderStats();renderBank();renderHist();renderPO();startFeed();restorePend();renderWinning();setMode(S.mode||'normal',true);renderScan();renderRisk();setInterval(renderRisk,15000);
 if(PO&&S.src==='po')PO.hasSaved().then(has=>{if(has)PO.connect().catch(x=>poNote(cleanErr(x),true));else poNote(PO.mobile?'Tap Log in to Pocket Option and log in, then tap Back to Pulse.':'Paste your session line below, then tap Save & connect.')});
 setInterval(tick,250);setInterval(draw,1000);
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor){navigator.serviceWorker.register('sw.js').catch(()=>{})}

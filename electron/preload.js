@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('poBridge', {
   disconnect: () => ipcRenderer.invoke('po:disconnect'),
   forget: () => ipcRenderer.invoke('po:forget'),
   setAsset: a => ipcRenderer.invoke('po:asset', String(a || '')),
-  setWatch: list => ipcRenderer.invoke('po:watch', Array.isArray(list) ? list.map(String).slice(0, 16) : []),
+  setWatch: list => ipcRenderer.invoke('po:watch', Array.isArray(list) ? list.map(String).slice(0, 24) : []),
   requestHistory: (a, s, b) => ipcRenderer.invoke('po:historyReq', String(a || ''), Number(s) || 7200, Number(b) || 0),
   openLogin: () => ipcRenderer.invoke('po:openLogin'),
   openExternal: () => ipcRenderer.invoke('po:openExternal'),

@@ -36,14 +36,15 @@ class POClient extends EventEmitter {
     this.stop();
     this.ssid = info.msg; this.demo = info.demo;
     this.urls = process.env.PO_TEST_URL ? [process.env.PO_TEST_URL] : (info.demo ? DEMO : REAL);
-    this.idx = 0; this.fails = 0; this.stopped = false; this.authFailed = false; this.offset = null;
+    this.idx = 0; this.fails = 0; this.stopped = false; this.authFailed = false; this.offset = null; this.held = [];
+    clearTimeout(this.holdT);
     this._open();
     return { demo: info.demo };
   }
 
   stop() {
     this.stopped = true;
-    clearInterval(this.pingT); clearInterval(this.dealT); clearTimeout(this.retryT);
+    clearInterval(this.pingT); clearInterval(this.dealT); clearTimeout(this.retryT); clearTimeout(this.holdT);
     if (this.ws) { this.ws.removeAllListeners(); try { this.ws.terminate(); } catch (e) {} }
     this.ws = null; this.authed = false;
   }
@@ -55,7 +56,7 @@ class POClient extends EventEmitter {
 
   // Extra pairs to stream at the same time (used by auto-pick to compare markets).
   setWatch(list) {
-    const next = new Set((list || []).filter(a => typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)).slice(0, 16));
+    const next = new Set((list || []).filter(a => typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)).slice(0, 24));
     if (this.authed) {
       for (const a of this.watch) if (!next.has(a) && a !== this.asset) this._send('42' + JSON.stringify(['unSubscribeSymbol', a]));
       for (const a of next) if (!this.watch.has(a)) this._send('42' + JSON.stringify(['subscribeSymbol', a]));
@@ -121,6 +122,10 @@ class POClient extends EventEmitter {
     this._send('42["updateOpenedDeals"]');
     this.dealT = setInterval(() => { this._send('42["updateOpenedDeals"]'); if (++this.tickN % 10 === 0) this._send('42["getBalance"]'); }, 3000);
     this.tickN = 0;
+    // History and trades wait for the first live price, which sets the server clock shift. If no price comes
+    // (every watched market closed), go on after 15 s assuming the server clock matches this PC's.
+    clearTimeout(this.holdT);
+    this.holdT = setTimeout(() => { if (this.offset === null) { this.offset = 0; this._flushHeld(); } }, 15000);
     this._subscribe();
     this._send('42["getBalance"]');
     for (const a of this.watch) this._send('42' + JSON.stringify(['subscribeSymbol', a]));
@@ -130,6 +135,8 @@ class POClient extends EventEmitter {
   // `before` (seconds) asks for an older stretch, ending that long ago; Pulse fetches up to a day in 4-hour pieces.
   requestHistory(asset, seconds, before) {
     if (!this.authed || typeof asset !== 'string') return;
+    // the request is in server time, so it waits until the server clock shift is known
+    if (this.offset === null) { this.held = this.held || []; if (this.held.length < 60) this.held.push(['__req', [asset, seconds, before]]); return; }
     const now = Math.floor(Date.now() / 1000) + Math.round((this.offset || 0) / 1000) - Math.max(0, Math.min(172800, Number(before) || 0));
     this._send('42' + JSON.stringify(['loadHistoryPeriod', { asset, index: now * 100, time: now, offset: Math.min(14400, seconds || 7200), period: 5 }]));
   }
@@ -141,34 +148,47 @@ class POClient extends EventEmitter {
   }
 
   // Server times can be shifted by whole hours; line them up with this PC's clock.
-  _time(sec) {
+  // Only LIVE prices may set the shift: they are "now" by definition. History and trades are old on purpose,
+  // so they use the shift as it is (an old price must never move the clock).
+  _liveTime(sec) {
     const t = Number(sec) * 1000;
-    if (this.offset === null || Math.abs(t - this.offset - Date.now()) > 20 * 60e3) {
+    const first = this.offset === null;
+    if (first || Math.abs(t - this.offset - Date.now()) > 20 * 60e3) {
       this.offset = Math.round((t - Date.now()) / 1800000) * 1800000;
     }
+    if (first) setImmediate(() => this._flushHeld());
     return t - this.offset;
   }
+  _oldTime(sec) { return Number(sec) * 1000 - (this.offset || 0); }
 
-  // Deal times use the same server clock as prices; before any price has arrived, leave them as sent.
-  _dealTime(sec, off) {
+  // Hold history and trade messages until the clock shift is known.
+  _hold(ev, d) {
+    if (this.offset !== null) return false;
+    this.held = this.held || [];
+    if (this.held.length < 60) this.held.push([ev, d]);
+    return true;
+  }
+  _flushHeld() {
+    const h = this.held || []; this.held = [];
+    for (const [ev, d] of h) { try { if (ev === '__req') this.requestHistory(d[0], d[1], d[2]); else this._event(ev, d); } catch (e) { /* ignore one bad message */ } }
+  }
+
+  _dealTime(sec) {
     const t = Number(sec) * 1000;
-    if (!sec || !isFinite(t)) return null;
-    return t - off;
+    if (!sec || !isFinite(t) || t <= 0) return null;
+    return t - (this.offset || 0);
   }
 
   _deals(kind, list) {
     const out = [];
     for (const x of list) {
       if (!x || typeof x !== 'object' || x.id == null || typeof x.asset !== 'string') continue;
-      // Before any price has set the server clock shift, work it out from the trade's own open time.
-      const o0 = Number(x.openTimestamp) * 1000;
-      const off = this.offset !== null ? this.offset : (isFinite(o0) && o0 > 0 ? Math.round((o0 - Date.now()) / 1800000) * 1800000 : 0);
       out.push({
         id: String(x.id), asset: x.asset, dir: Number(x.command) === 1 ? 'down' : 'up',
         amount: Number(x.amount) || 0, pct: Number(x.percentProfit) || 0,
         open: Number(x.openPrice) || null, close: x.closePrice != null && Number(x.closePrice) > 0 ? Number(x.closePrice) : null,
         profit: x.profit != null ? Number(x.profit) : null,
-        openT: this._dealTime(x.openTimestamp, off), closeT: this._dealTime(x.closeTimestamp, off),
+        openT: this._dealTime(x.openTimestamp), closeT: this._dealTime(x.closeTimestamp),
         // trust the trade's own flag when present, otherwise the account this session belongs to
         demo: x.isDemo != null ? (x.isDemo === true || Number(x.isDemo) === 1) : !!this.demo, currency: String(x.currency || 'USD')
       });
@@ -177,6 +197,9 @@ class POClient extends EventEmitter {
   }
 
   _event(ev, d) {
+    const isDeal = ev === 'successopenOrder' || ev === 'updateOpenedDeals' || ev === 'successcloseOrder' || ev === 'updateClosedDeals';
+    const isHist = ev === 'loadHistoryPeriodFast' || ev === 'loadHistoryPeriod' || (ev !== 'updateStream' && d && typeof d === 'object' && Array.isArray(d.history));
+    if ((isDeal || isHist) && this._hold(ev, d)) return;
     if (ev === 'successopenOrder' && d && typeof d === 'object' && !Array.isArray(d)) return this._deals('opened', [d]);
     if (ev === 'updateOpenedDeals' && Array.isArray(d)) return this._deals('openList', d);
     if (ev === 'successcloseOrder' && d && Array.isArray(d.deals)) return this._deals('closed', d.deals);
@@ -191,7 +214,7 @@ class POClient extends EventEmitter {
       for (const it of rows) {
         const t = it && typeof it === 'object' && !Array.isArray(it) ? it.time : Array.isArray(it) ? it[0] : null;
         const c = it && typeof it === 'object' && !Array.isArray(it) ? it.close : Array.isArray(it) ? it[2] : null;
-        if (Number(c) > 0 && Number(t) > 0) ticks.push([this._time(Number(t) + per), Number(c)]);
+        if (Number(c) > 0 && Number(t) > 0) ticks.push([this._oldTime(Number(t) + per), Number(c)]);
       }
       if (ticks.length) this.emit('history', { asset: d.asset, ticks: ticks.sort((a, b) => a[0] - b[0]), source: 'candles' });
       return;
@@ -202,7 +225,7 @@ class POClient extends EventEmitter {
         if (!Array.isArray(it) || !(Number(it[2]) > 0)) continue;
         if (it[0] !== this.asset && !this.watch.has(it[0])) continue;
         if (!by.has(it[0])) by.set(it[0], []);
-        by.get(it[0]).push([this._time(it[1]), Number(it[2])]);
+        by.get(it[0]).push([this._liveTime(it[1]), Number(it[2])]);
       }
       for (const [asset, ticks] of by) this.emit('ticks', { asset, ticks });
     } else if (ev === 'updateAssets' && Array.isArray(d)) {
@@ -221,7 +244,7 @@ class POClient extends EventEmitter {
       // Recent price history for the chosen pair, used to warm up the indicators.
       const ticks = [];
       for (const it of d.history) {
-        if (Array.isArray(it) && Number(it[1]) > 0) ticks.push([this._time(it[0]), Number(it[1])]);
+        if (Array.isArray(it) && Number(it[1]) > 0) ticks.push([this._oldTime(it[0]), Number(it[1])]);
       }
       const now = Date.now();
       const ok = ticks.filter(x => x[0] > now - 4 * 3600e3 && x[0] <= now + 5000).sort((a, b) => a[0] - b[0]);

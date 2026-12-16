@@ -32,20 +32,21 @@
 
   // ---- the client (same protocol as electron/po-client.js)
   var c = { ssid: null, demo: true, asset: null, watch: [], stopped: true, authed: false, authFailed: false,
-    pendingBin: null, offset: null, urls: [], idx: 0, fails: 0, pingT: null, dealT: null, retryT: null, tickN: 0, lastErr: '' };
+    pendingBin: null, offset: null, urls: [], idx: 0, fails: 0, pingT: null, dealT: null, retryT: null, holdT: null, held: [], tickN: 0, lastErr: '' };
 
   function send(s) { if (!c.stopped) P.send({ data: s }).catch(function () {}); }
   function start(raw) {
     var info = parse(raw);
     stop();
     c.ssid = info.msg; c.demo = info.demo; c.urls = info.demo ? DEMO : REAL;
-    c.idx = 0; c.fails = 0; c.stopped = false; c.authFailed = false; c.offset = null;
+    c.idx = 0; c.fails = 0; c.stopped = false; c.authFailed = false; c.offset = null; c.held = [];
+    clearTimeout(c.holdT);
     open();
     return { demo: info.demo };
   }
   function stop() {
     c.stopped = true;
-    clearInterval(c.pingT); clearInterval(c.dealT); clearTimeout(c.retryT);
+    clearInterval(c.pingT); clearInterval(c.dealT); clearTimeout(c.retryT); clearTimeout(c.holdT);
     c.authed = false;
     P.close().catch(function () {});
   }
@@ -77,14 +78,29 @@
     clearInterval(c.dealT); c.tickN = 0;
     send('42["updateOpenedDeals"]');
     c.dealT = setInterval(function () { send('42["updateOpenedDeals"]'); if (++c.tickN % 10 === 0) send('42["getBalance"]'); }, 3000);
+    // history and trades wait for the first live price (it sets the server clock shift); after 15 s go on anyway
+    clearTimeout(c.holdT);
+    c.holdT = setTimeout(function () { if (c.offset === null) { c.offset = 0; flushHeld(); } }, 15000);
     subscribe();
     send('42["getBalance"]');
     c.watch.forEach(function (a) { send('42' + JSON.stringify(['subscribeSymbol', a])); });
   }
-  function time(sec) {
-    var t = Number(sec) * 1000;
-    if (c.offset === null || Math.abs(t - c.offset - Date.now()) > 20 * 60e3) c.offset = Math.round((t - Date.now()) / 1800000) * 1800000;
+  // Only LIVE prices may set the server clock shift; history and trades are old on purpose and just use it.
+  function liveTime(sec) {
+    var t = Number(sec) * 1000, first = c.offset === null;
+    if (first || Math.abs(t - c.offset - Date.now()) > 20 * 60e3) c.offset = Math.round((t - Date.now()) / 1800000) * 1800000;
+    if (first) setTimeout(flushHeld, 0);
     return t - c.offset;
+  }
+  function oldTime(sec) { return Number(sec) * 1000 - (c.offset || 0); }
+  function hold(ev, d) { if (c.offset !== null) return false; if (c.held.length < 60) c.held.push([ev, d]); return true; }
+  function flushHeld() { var h = c.held; c.held = []; h.forEach(function (x) { try { if (x[0] === '__req') reqHistory(x[1][0], x[1][1], x[1][2]); else onEvent(x[0], x[1]); } catch (e) {} }); }
+  // a history request is in server time, so it waits until the server clock shift is known
+  function reqHistory(asset, seconds, before) {
+    if (!c.authed || !SAFE.test(String(asset))) return;
+    if (c.offset === null) { if (c.held.length < 60) c.held.push(['__req', [asset, seconds, before]]); return; }
+    var now = Math.floor(Date.now() / 1000) + Math.round((c.offset || 0) / 1000) - Math.max(0, Math.min(172800, Number(before) || 0));
+    send('42' + JSON.stringify(['loadHistoryPeriod', { asset: String(asset), index: now * 100, time: now, offset: Math.min(14400, seconds || 7200), period: 5 }]));
   }
   function onMessage(data, bin) {
     if (bin) { var ev = c.pendingBin; c.pendingBin = null; var j; try { j = JSON.parse(data); } catch (e) { return; } onEvent(ev, j); return; }
@@ -108,9 +124,7 @@
     var out = [];
     list.forEach(function (x) {
       if (!x || typeof x !== 'object' || x.id == null || typeof x.asset !== 'string') return;
-      var o0 = Number(x.openTimestamp) * 1000;
-      var off = c.offset !== null ? c.offset : (isFinite(o0) && o0 > 0 ? Math.round((o0 - Date.now()) / 1800000) * 1800000 : 0);
-      var dt = function (sec) { var t = Number(sec) * 1000; return (!sec || !isFinite(t)) ? null : t - off; };
+      var dt = function (sec) { var t = Number(sec) * 1000; return (!sec || !isFinite(t) || t <= 0) ? null : t - (c.offset || 0); };
       out.push({ id: String(x.id), asset: x.asset, dir: Number(x.command) === 1 ? 'down' : 'up',
         amount: Number(x.amount) || 0, pct: Number(x.percentProfit) || 0,
         open: Number(x.openPrice) || null, close: x.closePrice != null && Number(x.closePrice) > 0 ? Number(x.closePrice) : null,
@@ -120,6 +134,9 @@
     if (out.length || kind === 'openList') emit('po:deals', { kind: kind, deals: out });
   }
   function onEvent(ev, d) {
+    var isDeal = ev === 'successopenOrder' || ev === 'updateOpenedDeals' || ev === 'successcloseOrder' || ev === 'updateClosedDeals';
+    var isHist = ev === 'loadHistoryPeriodFast' || ev === 'loadHistoryPeriod' || (ev !== 'updateStream' && d && typeof d === 'object' && Array.isArray(d.history));
+    if ((isDeal || isHist) && hold(ev, d)) return;
     if ((ev === 'successupdateBalance' || ev === 'successauth' || !ev) && d && typeof d === 'object' && d.balance != null && isFinite(Number(d.balance))) {
       emit('po:balance', { balance: Number(d.balance), demo: Number(d.isDemo) === 1 });
       if (ev) return;
@@ -133,7 +150,7 @@
       rows.forEach(function (it) {
         var t = it && typeof it === 'object' && !Array.isArray(it) ? it.time : Array.isArray(it) ? it[0] : null;
         var cl = it && typeof it === 'object' && !Array.isArray(it) ? it.close : Array.isArray(it) ? it[2] : null;
-        if (Number(cl) > 0 && Number(t) > 0) hk.push([time(Number(t) + per), Number(cl)]);
+        if (Number(cl) > 0 && Number(t) > 0) hk.push([oldTime(Number(t) + per), Number(cl)]);
       });
       if (hk.length) emit('po:history', { asset: d.asset, ticks: hk.sort(function (a, b) { return a[0] - b[0]; }), source: 'candles' });
       return;
@@ -143,7 +160,7 @@
       d.forEach(function (it) {
         if (!Array.isArray(it) || !(Number(it[2]) > 0)) return;
         if (it[0] !== c.asset && c.watch.indexOf(it[0]) < 0) return;
-        (by[it[0]] = by[it[0]] || []).push([time(it[1]), Number(it[2])]);
+        (by[it[0]] = by[it[0]] || []).push([liveTime(it[1]), Number(it[2])]);
       });
       Object.keys(by).forEach(function (a) { emit('po:ticks', { asset: a, ticks: by[a] }); });
     } else if (ev === 'updateAssets' && Array.isArray(d)) {
@@ -159,7 +176,7 @@
       if (list.length) emit('po:assets', list);
     } else if (d && typeof d === 'object' && (d.asset === c.asset || c.watch.indexOf(d.asset) >= 0) && Array.isArray(d.history)) {
       var tk = [];
-      d.history.forEach(function (it) { if (Array.isArray(it) && Number(it[1]) > 0) tk.push([time(it[0]), Number(it[1])]); });
+      d.history.forEach(function (it) { if (Array.isArray(it) && Number(it[1]) > 0) tk.push([oldTime(it[0]), Number(it[1])]); });
       var now = Date.now();
       var ok = tk.filter(function (x) { return x[0] > now - 4 * 3600e3 && x[0] <= now + 5000; }).sort(function (a, b) { return a[0] - b[0]; });
       if (ok.length) emit('po:history', { asset: d.asset, ticks: ok, source: 'ticks' });
@@ -202,20 +219,14 @@
     forget: function () { stop(); emit('po:status', { state: 'stopped' }); return P.forgetSession(); },
     setAsset: function (a) { if (SAFE.test(String(a))) { c.asset = String(a); if (c.authed) subscribe(); } return Promise.resolve(); },
     setWatch: function (list) {
-      var next = (Array.isArray(list) ? list : []).map(String).filter(function (a) { return SAFE.test(a); }).slice(0, 12);
+      var next = (Array.isArray(list) ? list : []).map(String).filter(function (a) { return SAFE.test(a); }).slice(0, 16);
       if (c.authed) {
         c.watch.forEach(function (a) { if (next.indexOf(a) < 0 && a !== c.asset) send('42' + JSON.stringify(['unSubscribeSymbol', a])); });
         next.forEach(function (a) { if (c.watch.indexOf(a) < 0) send('42' + JSON.stringify(['subscribeSymbol', a])); });
       }
       c.watch = next; return Promise.resolve();
     },
-    requestHistory: function (asset, seconds, before) {
-      if (c.authed && SAFE.test(String(asset))) {
-        var now = Math.floor(Date.now() / 1000) + Math.round((c.offset || 0) / 1000) - Math.max(0, Math.min(172800, Number(before) || 0));
-        send('42' + JSON.stringify(['loadHistoryPeriod', { asset: String(asset), index: now * 100, time: now, offset: Math.min(14400, seconds || 7200), period: 5 }]));
-      }
-      return Promise.resolve();
-    },
+    requestHistory: function (asset, seconds, before) { reqHistory(asset, seconds, before); return Promise.resolve(); },
     openLogin: function () { return P.openLogin(); },
     // background check (every 15 minutes, even with Pulse closed) that the linked PC is still practising
     setWatchdog: function (o) { return P.setWatchdog ? P.setWatchdog(o || {}).catch(function () {}) : Promise.resolve(); },
