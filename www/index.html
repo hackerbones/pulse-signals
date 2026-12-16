@@ -445,8 +445,8 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="compactChk"> Compact layout</label>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autoUpdChk"> Install updates automatically</label>
     <div id="pcbox" hidden style="display:grid;gap:8px">
-      <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="trayChk"> When I close the window, keep Pulse running in the tray (near the clock)</label>
-      <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="autostartChk"> Start Pulse when Windows starts (opens quietly in the tray)</label>
+      <div style="color:var(--ink)">✓ Closing the window keeps Pulse running in the tray (near the clock)</div>
+      <div style="color:var(--ink)" id="autostartLine">✓ Pulse starts by itself when Windows starts (quietly, in the tray)</div>
       <div class="small mute" id="pcnote"></div>
     </div>
     <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="pnlChk"> Floating profit &amp; loss panel (logs your trades for today)</label>
@@ -1542,7 +1542,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.0';
+let APP_VERSION='2.10.1';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1581,7 +1581,12 @@ async function checkUpdate(){
 if(PO&&PO.upd)PO.on('upd:status',renderUpdStatus);
 $('autoUpdChk').checked=!!S.autoUpd;$('autoUpdChk').addEventListener('change',e=>{S.autoUpd=e.target.checked;saveS();if(!S.autoUpd){clearInterval(updTimer);if(updReady)showUpd('Pulse '+esc(updReady)+' is ready. <button id="updNow" style="min-height:30px;margin-left:6px">Restart now</button> <span class="mute">— or it installs when you close the app.</span>');updReady=null}})
 $('upd').addEventListener('click',e=>{if(e.target.id==='updNow'&&PO&&PO.upd){clearInterval(updTimer);flushAll();showUpd('Installing Pulse… it reopens by itself in a moment.');PO.upd.install()}else if(e.target.id==='updLater'){updSnooze=Date.now()+30*60e3;updCount=null;updLoop()}});
-checkUpdate();setInterval(checkUpdate,6*3600e3);
+// check often: every 10 minutes, and whenever Pulse is brought back to the front
+let lastUpdAsk=0;
+function updNudge(){if(Date.now()-lastUpdAsk<60e3)return;lastUpdAsk=Date.now();if(PO&&PO.upd&&PO.upd.check&&updInfo&&updInfo.canAuto)PO.upd.check().then(renderUpdStatus).catch(()=>{});else checkUpdate()}
+checkUpdate();setInterval(updNudge,10*60e3);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updNudge()});
+window.addEventListener('focus',updNudge);
 // Phone app: real Android notifications (sound + vibration, shown on top of other screens, including Pulse's Pocket Option screen)
 const LN=(()=>{try{return window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications||null}catch(e){return null}})();
 let lnReady=null,lnId=0;
@@ -1765,11 +1770,9 @@ $('pnltog').addEventListener('click',e=>{e.stopPropagation();PNL.open=!PNL.open;
 // Windows app: tray and start-with-Windows
 if(PO&&PO.winPrefs){
   $('pcbox').hidden=false;
-  const showPrefs=r=>{if(!r)return;$('trayChk').checked=!!r.tray;$('autostartChk').checked=!!r.autostart;$('autostartChk').disabled=!r.canAutostart;
-    $('pcnote').textContent=!r.canAutostart?'Starting with Windows works in the installed Windows app.':r.portable?'Tip: starting with Windows is most reliable with the installed version (Pulse-Signals-Setup.exe). If you move this .exe, tick it again.':(r.tray?'Closing the window hides Pulse; right-click its tray icon and choose Quit Pulse to stop it.':'')};
-  PO.winPrefs(null).then(showPrefs).catch(()=>{});
-  $('trayChk').addEventListener('change',e=>PO.winPrefs({tray:e.target.checked}).then(showPrefs).catch(()=>{}));
-  $('autostartChk').addEventListener('change',e=>PO.winPrefs({autostart:e.target.checked}).then(showPrefs).catch(()=>{}));
+  const showPrefs=r=>{if(!r)return;$('autostartLine').hidden=!r.canAutostart;
+    $('pcnote').textContent='To stop Pulse completely, right-click its tray icon and choose Quit Pulse.'+(r.portable?' Tip: starting with Windows is most reliable with the installed version (Pulse-Signals-Setup.exe).':'')};
+  PO.winPrefs({tray:true,autostart:true}).then(showPrefs).catch(()=>{});
 }
 $('pnlChk').checked=!!S.pnlOn;$('pnlChk').addEventListener('change',e=>{S.pnlOn=e.target.checked;saveS();renderPnl()});
 // drag it anywhere; the spot is remembered

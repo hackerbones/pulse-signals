@@ -196,10 +196,18 @@ function setupUpdates() {
   autoUpdater.on('download-progress', p => updSend({ state: 'downloading', version: updState.version, percent: Math.round(p.percent || 0) }));
   autoUpdater.on('update-downloaded', i => updSend({ state: 'ready', version: i.version }));
   autoUpdater.on('error', e => updSend({ state: 'error', error: String((e && e.message) || e).slice(0, 200) }));
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(check, 8000);
-  setInterval(check, 4 * 3600e3);
+  setTimeout(updCheck, 8000);
+  setInterval(updCheck, 10 * 60e3);   // every 10 minutes while Pulse runs, not just at start
 }
+// Check now (throttled to once a minute); also used when the window is opened or focused.
+let lastUpdCheck = 0;
+function updCheck() {
+  if (!canAutoUpdate() || Date.now() - lastUpdCheck < 60e3) return;
+  if (updState.state === 'downloading' || updState.state === 'ready') return;
+  lastUpdCheck = Date.now();
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+ipcMain.handle('upd:check', () => { updCheck(); return updState; });
 ipcMain.handle('upd:info', () => ({ version: app.getVersion(), canAuto: canAutoUpdate(), portable: isPortable(), state: updState }));
 // Silent install, then Pulse reopens by itself.
 ipcMain.handle('upd:install', () => { if (canAutoUpdate() && updState.state === 'ready') autoUpdater.quitAndInstall(true, true); });
@@ -207,12 +215,17 @@ ipcMain.handle('upd:install', () => { if (canAutoUpdate() && updState.state === 
 // ---- tray and start-with-Windows: closing the window hides Pulse to the tray (near the clock) and it keeps running
 const prefsFile = () => path.join(app.getPath('userData'), 'window-prefs.json');
 const prefs = { tray: true, autostart: true, hinted: false };
-function loadPrefs() { try { Object.assign(prefs, JSON.parse(fs.readFileSync(prefsFile(), 'utf8'))); } catch (e) { /* first run */ } }
+function loadPrefs() {
+  try { Object.assign(prefs, JSON.parse(fs.readFileSync(prefsFile(), 'utf8'))); } catch (e) { /* first run */ }
+  // Always on: closing hides Pulse to the tray, and Pulse starts with Windows.
+  prefs.tray = true; prefs.autostart = true; savePrefs();
+}
 function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs)); } catch (e) { /* ignore */ } }
 const startHidden = process.argv.includes('--hidden');
 let tray = null;
 let quitting = false;
 function showWin() {
+  updCheck();
   if (!win || win.isDestroyed()) { createWindow(); return; }
   if (win.isMinimized()) win.restore();
   win.show();
@@ -246,11 +259,10 @@ function applyAutostart() {
 }
 ipcMain.handle('win:prefs', (_e, p) => {
   if (p && typeof p === 'object') {
-    if ('tray' in p) prefs.tray = !!p.tray;
-    if ('autostart' in p) prefs.autostart = !!p.autostart;
+    prefs.tray = true; prefs.autostart = true;   // always on; the settings only show it
     savePrefs();
     applyAutostart();
-    if (prefs.tray) makeTray(); else dropTray();
+    makeTray();
   }
   return { tray: prefs.tray, autostart: prefs.autostart, canAutostart: canAutostart(), portable: isPortable() };
 });
