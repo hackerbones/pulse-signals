@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('poBridge', {
   openLogin: () => ipcRenderer.invoke('po:openLogin'),
   openExternal: () => ipcRenderer.invoke('po:openExternal'),
   winMode: m => ipcRenderer.invoke('win:mode', String(m || 'normal')),
+  winPrefs: p => ipcRenderer.invoke('win:prefs', p && typeof p === 'object' ? { tray: p.tray, autostart: p.autostart } : null),
+  showWin: () => ipcRenderer.invoke('win:show'),
   upd: { info: () => ipcRenderer.invoke('upd:info'), install: () => ipcRenderer.invoke('upd:install') },
   tg: {
     status: () => ipcRenderer.invoke('tg:status'),

@@ -1,5 +1,5 @@
 // Windows desktop wrapper for Pulse Signals, with the optional Pocket Option price feed.
-const { app, BrowserWindow, shell, ipcMain, safeStorage, net } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, net, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -204,6 +204,58 @@ ipcMain.handle('upd:info', () => ({ version: app.getVersion(), canAuto: canAutoU
 // Silent install, then Pulse reopens by itself.
 ipcMain.handle('upd:install', () => { if (canAutoUpdate() && updState.state === 'ready') autoUpdater.quitAndInstall(true, true); });
 
+// ---- tray and start-with-Windows: closing the window hides Pulse to the tray (near the clock) and it keeps running
+const prefsFile = () => path.join(app.getPath('userData'), 'window-prefs.json');
+const prefs = { tray: true, autostart: true, hinted: false };
+function loadPrefs() { try { Object.assign(prefs, JSON.parse(fs.readFileSync(prefsFile(), 'utf8'))); } catch (e) { /* first run */ } }
+function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs)); } catch (e) { /* ignore */ } }
+const startHidden = process.argv.includes('--hidden');
+let tray = null;
+let quitting = false;
+function showWin() {
+  if (!win || win.isDestroyed()) { createWindow(); return; }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+function quitPulse() { quitting = true; app.quit(); }
+function makeTray() {
+  if (tray) return;
+  try {
+    let img = nativeImage.createFromPath(path.join(__dirname, '..', 'www', 'icon-512.png'));
+    if (!img.isEmpty()) img = img.resize({ width: 32, height: 32 });
+    tray = new Tray(img);
+    tray.setToolTip('Pulse Signals: running');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open Pulse', click: showWin },
+      { type: 'separator' },
+      { label: 'Quit Pulse', click: quitPulse }
+    ]));
+    tray.on('click', showWin);
+    tray.on('double-click', showWin);
+  } catch (e) { tray = null; }
+}
+function dropTray() { if (tray) { try { tray.destroy(); } catch (e) { /* ignore */ } tray = null; } }
+const canAutostart = () => app.isPackaged && process.platform === 'win32';
+function applyAutostart() {
+  if (!canAutostart()) return;
+  try {
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    app.setLoginItemSettings({ openAtLogin: !!prefs.autostart, path: exe, args: ['--hidden'] });
+  } catch (e) { /* ignore */ }
+}
+ipcMain.handle('win:prefs', (_e, p) => {
+  if (p && typeof p === 'object') {
+    if ('tray' in p) prefs.tray = !!p.tray;
+    if ('autostart' in p) prefs.autostart = !!p.autostart;
+    savePrefs();
+    applyAutostart();
+    if (prefs.tray) makeTray(); else dropTray();
+  }
+  return { tray: prefs.tray, autostart: prefs.autostart, canAutostart: canAutostart(), portable: isPortable() };
+});
+ipcMain.handle('win:show', () => showWin());
+
 // ---- window size: mini (small, on top), normal, maximised
 ipcMain.handle('win:mode', (_e, mode) => {
   if (!win || win.isDestroyed()) return;
@@ -252,7 +304,9 @@ function createWindow() {
     title: 'Pulse Signals',
     icon: path.join(__dirname, '..', 'www', 'icon-512.png'),
     autoHideMenuBar: true,
+    show: !(startHidden && prefs.tray),
     webPreferences: {
+      backgroundThrottling: false,   // keep practising at full speed while hidden in the tray
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -268,10 +322,37 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', e => e.preventDefault());
+
+  // Closing the window hides Pulse to the tray; it only quits from the tray menu (or when an update installs).
+  win.on('close', e => {
+    if (quitting || !prefs.tray) return;
+    e.preventDefault();
+    win.hide();
+    makeTray();
+    if (!prefs.hinted) {
+      prefs.hinted = true;
+      savePrefs();
+      try { tray && tray.displayBalloon({ title: 'Pulse is still running', content: 'It keeps practising in the background. Click the Pulse icon near the clock to open it, or right-click it to quit.' }); } catch (x) { /* ignore */ }
+    }
+  });
 }
 
 app.setAppUserModelId('com.hackerbones.pulse');
-app.whenReady().then(() => { createWindow(); startBridge(); setupUpdates(); });
-// Only closing the main Pulse window quits the app.
+// One Pulse at a time: opening it again (Start menu, desktop) just brings back the running one.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showWin());
+  app.whenReady().then(() => {
+    loadPrefs();
+    applyAutostart();
+    if (prefs.tray) makeTray();
+    createWindow();
+    startBridge();
+    setupUpdates();
+  });
+}
+app.on('before-quit', () => { quitting = true; });
+// The app ends only when the main window really closes (quit from the tray, an update, or tray mode off).
 app.on('window-all-closed', () => { po.stop(); app.quit(); });
 process.on('uncaughtException', err => { try { console.error('Pulse:', err); } catch (e) {} });
