@@ -64,7 +64,7 @@ ipcMain.handle('po:forget', () => {
 ipcMain.handle('po:asset', (_e, a) => {
   if (/^[#A-Za-z0-9_.\-]{2,40}$/.test(a)) po.setAsset(a);
 });
-ipcMain.handle('po:historyReq', (_e, a, s) => { if (typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)) po.requestHistory(a, Number(s) || 7200); });
+ipcMain.handle('po:historyReq', (_e, a, s, b) => { if (typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)) po.requestHistory(a, Number(s) || 7200, Number(b) || 0); });
 ipcMain.handle('po:watch', (_e, list) => { if (Array.isArray(list)) po.setWatch(list.map(String)); });
 
 // ---- built-in Pocket Option window: log in there and the session is picked up by itself

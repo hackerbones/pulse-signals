@@ -472,6 +472,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
       <div class="row"><button id="syncGo" type="button">Sync now</button><button id="syncStop" type="button">Unlink this device</button><button id="syncWipe" type="button">Delete synced data</button></div>
     </div>
     <div id="syncstat" class="small" style="margin-top:6px"></div>
+    <label id="watchbox" hidden style="display:flex;align-items:center;gap:8px;color:var(--ink);margin-top:8px"><input type="checkbox" id="watchChk"> Warn me if my PC stops practising (checked every 15 minutes, even when Pulse is closed)</label>
   </div>
   <div id="phonebox" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
     <h2 style="font-size:16px;margin:0 0 6px">Phone alerts</h2>
@@ -585,7 +586,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('pulse_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('pulse_'+k,JSON.stringify(v))}catch(e){}}};
 const EXP=[5,10,15,30,60,120,300];
 const PO=window.poBridge||null;
-let S=Object.assign({pnlOn:true,tabs:true,autoDelay:true,autoUpd:true,alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
+let S=Object.assign({watchPC:true,pnlOn:true,tabs:true,autoDelay:true,autoUpd:true,alProven:true,ntOn:false,ntTopic:'',ntServer:'',strat:'auto',tgSig:true,tgRes:true,tgWarn:true,riskPct:2,dayLoss:10,breakAfter:3,hours:true,alerts:true,payOv:{},autoPick:false,mode:'normal',follow:true,proven:true,confirm:true,cond:true,noOtc:false,autoThr:true,compact:true,src:'binance',poAsset:'EURUSD_otc',asset:'btcusdt',H:10,thr:40,delay:2,payout:85,tz:1,auto:false},store.get('settings',{}));
 let stats=store.get('stats',{w:0,l:0,t:0,b:{}});
 let hist=store.get('hist',[]);
 let bank=Object.assign({start:10,stake:1,target:200,bal:10},store.get('bank',{}));
@@ -638,20 +639,45 @@ let shadows=[],lastShadow=0,AT={t:55,state:'learning',n:0};
 const thrNow=()=>S.autoThr?AT.t:S.thr;
 // Many strategy × expiry × strength combinations are tested, so "proven" needs a much stricter luck check than one test would.
 const PROOF_Z=3,PROOF_N=30;
+let srvMap=null,srvPool=null,srvAt=0,srvTotal=null;   // shared results from the sync server (see fetchSummary)
+// Fewer strength levels to test (5 instead of 12), so fewer chances for luck to look like an edge.
+const LEVELS=[40,50,60,70,80];
+// Two-step proof: once a combination looks promising it is "flagged", then it must prove itself on NEW results only.
+// Fresh results can't have been picked for looking good, so a normal-strength check (2.5) is enough there.
+const CONF_Z=2.5,CONF_N=100;
+const fkey=(a,H,st,learned)=>a+'|'+H+'|'+st+(st==='mom'&&learned?'L':'');
+// Each strength level: the strongest honest case among (1) this device's results, (2) all shared results on the
+// sync server, (3) new results since the combination was flagged. Every case must also hold on the newest results.
+function levelEval(d,be,key,srv){
+  const fl=key&&stats.flags?stats.flags[key]:0,out=[];let flagNow=false;
+  for(const t of LEVELS){
+    const e=d.filter(x=>x.s>=t),n=e.length,w=e.reduce((k,x)=>k+x.r,0),sv=srv?srv(t):null;
+    if(n<PROOF_N&&!(sv&&sv.n>=PROOF_N))continue;
+    const cand=[];
+    if(n>=PROOF_N)cand.push({how:'all',n,w,m:wilsonLow(w,n,PROOF_Z)-be,rec:e});
+    if(sv&&sv.n>=PROOF_N&&sv.n>n)cand.push({how:'shared',n:sv.n,w:sv.w,m:wilsonLow(sv.w,sv.n,PROOF_Z)-be,rec:e});
+    let cn=0;
+    if(fl){const c=e.filter(x=>x.t>fl);cn=c.length;if(cn>=CONF_N){const cw=c.reduce((k,x)=>k+x.r,0);cand.push({how:'confirmed',n:cn,w:cw,m:wilsonLow(cw,cn,CONF_Z)-be,rec:c})}}
+    let best=null;
+    for(const c of cand){c.fade=false;if(c.m>0&&!(c.rec.length>=15&&holdsRecent(c.rec,be))){c.fade=c.rec.length>=15;c.m=-0.0001}if(!best||c.m>best.m)best=c}
+    if(key&&!fl&&n>=60&&w/n>=be+0.03)flagNow=true;
+    out.push({t,n:best.n,wr:best.w/best.n,m:best.m,fade:best.fade,how:best.how,cn,flag:!!fl});
+  }
+  if(flagNow){stats.flags=stats.flags||{};stats.flags[key]=Date.now();saveStats()}
+  return out;
+}
 // An edge must still hold on the newest results (newest third, at least 15): one that has faded since isn't trusted.
 function holdsRecent(e,be){const k=Math.max(15,Math.floor(e.length/3)),r=e.slice(-k);return r.reduce((q,x)=>q+x.r,0)/r.length>=be}
 function wilsonLow(w,n,z){if(!n)return 0;const p=w/n,z2=z*z;return(p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/(1+z2/n)}
 function computeAT(){
   const st=chooseStrat(curAsset(),S.H),all=shFor(null,S.H,st);
   const mine=all.filter(x=>x.a===curAsset());
-  const data=mine.length>=40?mine:all;
-  const be=1/(1+S.payout/100);
+  const own=mine.length>=40,data=own?mine:all;
+  const be=1/(1+S.payout/100),lrn=useLearned(S.H);
   let best=null,bestAny=null,faded=false;
-  for(let t=30;t<=85;t+=5){
-    const d=data.filter(x=>x.s>=t),n=d.length;if(n<PROOF_N)continue;
-    const w=d.reduce((k,x)=>k+x.r,0),lo=wilsonLow(w,n,PROOF_Z);
-    if(!bestAny||w/n>bestAny.wr)bestAny={t,n,wr:w/n};
-    if(lo>be&&!best){if(holdsRecent(d,be))best={t,n,wr:w/n};else faded=true}
+  for(const r of levelEval(data,be,fkey(own?curAsset():'*',S.H,st,lrn),srvFn(own?curAsset():null,S.H,st,lrn))){
+    if(!bestAny||r.wr>bestAny.wr)bestAny=r;
+    if(r.m>0&&!best)best=r;else if(r.fade)faded=true;
   }
   if(best)AT={t:best.t,state:'edge',n:best.n,wr:best.wr,be,total:data.length};
   else if(data.length>=80||faded)AT={t:Math.min(75,Math.max(65,bestAny?bestAny.t:65)),state:'noedge',fade:faded,n:data.length,wr:bestAny?bestAny.wr:null,be,total:data.length};
@@ -710,19 +736,20 @@ function shFor(asset,H,st){
   const lt=useLearned(H)?'L':'F';
   return(stats.sh||[]).filter(x=>x.H===H&&(!asset||x.a===asset)&&(x.st||'mom')===st&&(st!=='mom'||(x.m||'F')===lt)&&(!gatesOn()||x.g!==0));
 }
-function edgeOf(d,payout){
+function edgeOf(d,payout,key,srv){
   const be=1/(1+payout/100);let best=null;
-  for(let t=30;t<=85;t+=5){const e=d.filter(x=>x.s>=t),n=e.length;if(n<PROOF_N)continue;const w=e.reduce((k,x)=>k+x.r,0);let m=wilsonLow(w,n,PROOF_Z)-be,fade=false;
-    if(m>0&&!holdsRecent(e,be)){fade=true;m=-0.0001}   // proven on older results only: not trusted
-    if(!best||m>best.m)best={t,n,wr:w/n,m,fade}}
-  return{be,best,n:d.length};
+  for(const r of levelEval(d,be,key,srv))if(!best||r.m>best.m)best=r;
+  const s0=srv?srv(LEVELS[0]):null;
+  return{be,best,n:Math.max(d.length,s0?s0.n:0)};
 }
 const stratCache=new Map();
 function chooseStrat(asset,H){
   if(S.strat&&S.strat!=='auto')return S.strat;
   const key=asset+'|'+H,c=stratCache.get(key);if(c&&Date.now()-c.t<3000)return c.st;
   let pick='mom',bm=0;
-  for(const st in STRATS){let d=shFor(asset,H,st);if(d.length<40)d=shFor(null,H,st);const e=edgeOf(d,payoutOf(asset));if(e.best&&e.best.m>bm){bm=e.best.m;pick=st}}
+  const lrn=useLearned(H);
+  for(const st in STRATS){let d=shFor(asset,H,st),own=true;if(d.length<40){d=shFor(null,H,st);own=false}
+    const e=edgeOf(d,payoutOf(asset),fkey(own?asset:'*',H,st,lrn),srvFn(own?asset:null,H,st,lrn));if(e.best&&e.best.m>bm){bm=e.best.m;pick=st}}
   stratCache.set(key,{st:pick,t:Date.now()});return pick;
 }
 function withStrat(a,asset,H){
@@ -821,7 +848,9 @@ function renderWinning(){
   const groups=new Map();
   for(const x of stats.sh||[]){if(gatesOn()&&x.g===0)continue;if(S.noOtc&&isOtcAsset(x.a))continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom')+((x.st||'mom')==='mom'&&x.m==='L'?'L':'');let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(x)}
   const rows=[];
-  for(const [k,d] of groups){if(d.length<PROOF_N)continue;const [a,H,st0]=k.split('|'),st=st0.replace(/L$/,''),lrn=st0.endsWith('L');const e=edgeOf(d,payoutOf(a));if(e.best)rows.push({a,H:+H,st,lrn,e})}
+  if(srvMap)for(const k of srvMap.keys()){const [a,H,st,lt,lv]=k.split('|');if(+lv!==LEVELS[0]||(S.noOtc&&isOtcAsset(a)))continue;const gk=a+'|'+H+'|'+st+lt;if(!groups.has(gk))groups.set(gk,[])}
+  for(const [k,d] of groups){const [a,H,st0]=k.split('|'),st=st0.replace(/L$/,''),lrn=st0.endsWith('L'),srv=srvFn(a,+H,st,lrn),s0=srv?srv(LEVELS[0]):null;
+    if(d.length<PROOF_N&&!(s0&&s0.n>=PROOF_N))continue;const e=edgeOf(d,payoutOf(a),fkey(a,+H,st,lrn),srv);if(e.best)rows.push({a,H:+H,st,lrn,e})}
   rows.sort((x,y)=>y.e.best.m-x.e.best.m);
   stats.provenSeen=stats.provenSeen||{};
   for(const r of rows){
@@ -833,23 +862,25 @@ function renderWinning(){
       notify('No longer proven: '+name,'Results fell back toward break-even');
       phoneSend('proven','⚠️ No longer proven: '+name+'\nIts results fell back toward break-even ('+(b.wr*100).toFixed(0)+'% now). Stop trading it.')}
   }
-  const total=(stats.sh||[]).length,pos=rows.filter(r=>r.e.best.m>0);
+  const total=Math.max((stats.sh||[]).length,srvTotal||0),pos=rows.filter(r=>r.e.best.m>0);
   const can=a=>S.src==='po'?poAssets.some(z=>z.asset===a):BIN.some(z=>z[0]===a);
   $('win').tBodies[0].innerHTML=rows.slice(0,8).map(r=>{const b=r.e.best,diff=(b.wr-r.e.be)*100;
-    return`<tr><td>${esc(dispName(r.a))}</td><td>${expLabel(r.H)}</td><td>${stratName(r.st,r.lrn)}</td><td>${(b.wr*100).toFixed(0)}% <span class="mute">(strength ${b.t}+)</span></td><td>${b.n}</td><td class="${b.m>0?'pos':'neg'}">${b.fade?'faded lately · ':''}${diff>=0?'+':''}${diff.toFixed(1)} pts${b.m>0?' · proven':''}</td><td>${can(r.a)?`<button data-a="${esc(r.a)}" data-h="${r.H}">Use</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">Not enough practice calls yet.</td></tr>';
+    return`<tr><td>${esc(dispName(r.a))}</td><td>${expLabel(r.H)}</td><td>${stratName(r.st,r.lrn)}</td><td>${(b.wr*100).toFixed(0)}% <span class="mute">(strength ${b.t}+)</span></td><td>${b.n}</td><td class="${b.m>0?'pos':'neg'}">${b.fade?'faded lately · ':''}${diff>=0?'+':''}${diff.toFixed(1)} pts${b.m>0?' · proven'+(b.how==='confirmed'?' on new results':b.how==='shared'?' (all devices)':''):b.flag?' · <span class="pend">checking new results '+Math.min(b.cn,CONF_N)+'/'+CONF_N+'</span>':''}</td><td>${can(r.a)?`<button data-a="${esc(r.a)}" data-h="${r.H}">Use</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">Not enough practice calls yet.</td></tr>';
   $('winnote').textContent=total<60?'Fills in as practice calls come in — every pair, '+Object.keys(STRATS).length+' strategies, '+testHs().map(expLabel).join(', ')+'.'
     :pos.length?pos.length+' combination'+(pos.length>1?'s are':' is')+' proven above break-even so far. "Proven" means the win rate is above break-even even after allowing for luck.'
-    :'Nothing is proven above break-even yet after '+total+' practice results. Green numbers without "proven" can still be luck.';
+    :'Nothing is proven above break-even yet after '+total.toLocaleString()+' practice results'+(srvMap?' (all devices)':'')+'. Promising ones are flagged and then have to prove themselves on new results. Green numbers without "proven" can still be luck.';
 }
 $('win').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;
   const a=b.dataset.a,H=+b.dataset.h;if(S.autoPick){S.autoPick=false;pickNote='';startScan()}
   if(S.src==='po')S.poAsset=a;else S.asset=a;S.H=H;S.strat='auto';$('strat').value='auto';saveS();drawChips();renderAssets();startFeed();computeAT();renderScan();
   if(TABBED)setTab('sig');else $('sigpanel').scrollIntoView({behavior:'smooth',block:'start'})});
 setInterval(()=>{try{renderWinning()}catch(e){}},5000);
+let lastScanKey='';
+setInterval(()=>{try{if(!S.autoPick)return;const k=candidates().join(',');if(k!==lastScanKey){lastScanKey=k;startScan();renderScan()}}catch(e){}},5*60e3);
 // one practice result per pair, expiry, strategy and time slot (a slot is half the expiry, at least 5s),
 // so history replay, live practice and a linked device never count the same moment twice
 function dkOf(x){return x.a+'|'+x.H+'|'+(x.st||'mom')+'|'+Math.floor(x.t/(Math.max(5,x.H/2)*1000))}
-let shKeys=new Set();
+let shKeys=new Set(),lastLiveT=0;
 function rebuildShKeys(){shKeys=new Set();const keep=[];for(const x of stats.sh||[]){const k=dkOf(x);if(shKeys.has(k))continue;shKeys.add(k);keep.push(x)}if(stats.sh&&keep.length!==stats.sh.length)stats.sh=keep}
 function addSh(x){stats.sh=stats.sh||[];const k=dkOf(x);if(shKeys.has(k))return false;shKeys.add(k);stats.sh.push(x);return true}
 let shMax=20000,idbOK=false;
@@ -882,22 +913,31 @@ let saveT=null;function saveStats(){if(saveT)return;saveT=setTimeout(()=>{saveT=
 }catch(e){}})();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persistStats(true)});
 addEventListener('pagehide',()=>persistStats(true));
-const testHs=()=>[...new Set([S.H,30,60,300,900])];
-// ---- history replay: practice calls on recent past prices, so there's evidence straight away
+// Expiries practised: 30s, 1m, 5m, 15m, 30m, 1h (plus the one you picked). 10s and shorter are left out: they're noise.
+const testHs=()=>[...new Set([S.H,30,60,300,900,1800,3600])];
+// ---- history replay: practice calls on past prices, so there's evidence straight away
 const replayed=new Set();let replayBusy=0,replayMsg='';
+// which stretches of history (per pair, expiry and delay) have already been practised
+function uncovered(iv,lo,hi){let segs=[[lo,hi]];for(const [s,e] of iv){const out=[];for(const [a,b] of segs){if(e<a||s>b){out.push([a,b]);continue}if(a<s)out.push([a,s-1]);if(b>e)out.push([e+1,b])}segs=out}return segs}
+function addIv(iv,lo,hi){const all=iv.concat([[lo,hi]]).sort((x,y)=>x[0]-y[0]),m=[];for(const x of all){const l=m[m.length-1];if(l&&x[0]<=l[1]+1)l[1]=Math.max(l[1],x[1]);else m.push(x.slice())}return m.slice(-40)}
+let replayChain=Promise.resolve();
+function queueReplay(asset,buf,label){replayChain=replayChain.then(()=>replay(asset,buf,label)).catch(()=>{});return replayChain}
 function setReplay(t){replayMsg=t;$('replay').textContent=t}
 function lastTimeAt(buf,t){let lo=0,hi=buf.length-1,ans=-1;while(lo<=hi){const m=(lo+hi)>>1;if(buf[m].t<=t){ans=m;lo=m+1}else hi=m-1}return ans<0?null:buf[ans].t}
 async function replay(asset,buf,label){
   if(buf.length<100)return 0;
-  stats.hist=stats.hist||{};stats.sh=stats.sh||[];
+  stats.hist=stats.hist||{};stats.hr=stats.hr||{};stats.sh=stats.sh||[];
   let n=0,k=0,busy=false;
   for(const H of testHs()){
-    const key=asset+'|'+H+'|'+S.delay;if(replayed.has(key))continue;replayed.add(key);
+    const key=asset+'|'+H+'|'+S.delay;
     const step=Math.max(5,H/2)*1000,lead=(S.delay+H)*1000,warm=Math.min(90,Math.max(20,4*H))*1000+1000;
-    let t=Math.max(buf[0].t+warm,(stats.hist[key]||0)+step);const end=buf[buf.length-1].t-lead;
-    if(end<=t)continue;
+    const iv=stats.hr[key]||(stats.hist[key]?[[stats.hist[key]-7200e3,stats.hist[key]]]:[]);
+    const lo=buf[0].t+warm,hi=buf[buf.length-1].t-lead;if(hi<=lo)continue;
+    const segs=uncovered(iv,lo,hi).filter(([a,b])=>b-a>=step);
+    stats.hr[key]=addIv(iv,lo,hi);
+    if(!segs.length)continue;
     if(!busy){busy=true;replayBusy++;setReplay('Replaying '+label+' history for '+dispName(asset)+'…')}
-    for(;t<=end;t+=step){
+    for(const [s0,e0] of segs)for(let t=s0;t<=e0;t+=step){
       const a=applyLearned(analyze(buf,t,H),H);
       if(a.ready){
         const te=t+S.delay*1000,tx=te+H*1000,en=priceAt(buf,te),ex=priceAt(buf,tx),lt=lastTimeAt(buf,tx);
@@ -909,12 +949,12 @@ async function replay(asset,buf,label){
       }
       if(++k%40===0)await new Promise(r=>setTimeout(r,0));   // keep the screen responsive
     }
-    stats.hist[key]=end;
   }
   if(!busy)return 0;
   stats.sh.sort((a,b)=>a.t-b.t);trimSh();saveStats();stratCache.clear();
   replayBusy--;computeAT();renderBrain();renderStats();renderWinning();
-  setReplay(n?'Tested '+Object.keys(STRATS).length+' strategies on '+n+' moments across '+testHs().length+' expiries from the last '+Math.round((buf[buf.length-1].t-buf[0].t)/60000)+' min of '+dispName(asset)+' history.':'');
+  const span=Math.round((buf[buf.length-1].t-buf[0].t)/60000),ago=Math.round((Date.now()-buf[buf.length-1].t)/3600e3);
+  setReplay(n?'Tested '+Object.keys(STRATS).length+' strategies on '+n+' moments across '+testHs().length+' expiries from '+(span>=120?Math.round(span/60)+' hours':span+' min')+' of '+dispName(asset)+' history'+(ago>=1?' ('+ago+'h ago)':'')+'.':'');
   return n;
 }
 // Binance: official 1-second history, including buyer/seller volume
@@ -931,14 +971,21 @@ async function binanceHistory(sym,secs){
   }
   return out;
 }
+// Pocket Option: the newest 4 hours, then older 4-hour pieces back to a day (8 hours on the phone), once per half hour per pair.
+const histAsked=new Map();
 async function loadHistory(asset){
-  if(S.src==='po'){if(PO&&PO.requestHistory)PO.requestHistory(asset,7200).catch(()=>{});return}
+  if(S.src==='po'){
+    if(!PO||!PO.requestHistory)return;
+    const now=Date.now(),h=histAsked.get(asset)||{recent:0,old:0};histAsked.set(asset,h);
+    if(now-h.recent>120000){h.recent=now;PO.requestHistory(asset,14400,0).catch(()=>{})}
+    if(now-h.old>30*60e3){h.old=now;const hours=PO.mobile?8:24;for(let k=1;k*4<hours;k++)setTimeout(()=>{if(S.src==='po')PO.requestHistory(asset,14400,k*14400).catch(()=>{})},k*3000+Math.random()*1000)}
+    return}
   const key='bin|'+asset;if(replayed.has(key+'|f'))return;replayed.add(key+'|f');
   setReplay('Downloading 3 hours of '+dispName(asset)+' history…');
   const hb=await binanceHistory(asset,10800);
   if(!hb.length){setReplay('');return}
   mergeHistory(asset,hb);
-  await replay(asset,hb,'3-hour');
+  await queueReplay(asset,hb,'3-hour');
 }
 // put recent history in front of live data, so the indicators are warm at once
 function mergeHistory(asset,hb){
@@ -964,6 +1011,7 @@ function practice(list,buf,asset,now,hold){
       if(lastT<x.tx-3000)continue;
       const ex=priceAt(buf,x.tx);if(ex===x.entry)continue;
       learn(x.f,ex>x.entry?1:0,x.H);stats.sh=stats.sh||[];
+      lastLiveT=Date.now();
       for(const st in x.picks){const q=x.picks[st];addSh({st,s:q.s,H:x.H,a:x.a,m:st==='mom'?x.m:undefined,g:q.g,t:x.te,r:resolve(q.dir,x.entry,ex)==='win'?1:0})}
       trimSh();changed=true;
     }
@@ -1000,10 +1048,37 @@ function partnerPairs(){
   }catch(e){}
   return{out,who};
 }
+// London and New York are both shut 21:00–07:00 UTC (00:00–10:00 your time): fewer pairs then, more in busy hours.
+const quietHours=()=>{const h=new Date().getUTCHours();return h>=21||h<7};
+function scanLimit(){if(S.src!=='po')return 99;const ph=!!(PO&&PO.mobile);return quietHours()?(ph?4:6):(ph?10:15)}
+// Focus: pairs not tried much yet, or with a combination that could still be above break-even, come first;
+// pairs whose every combination is clearly losing (even allowing for luck) go to the back.
+function focusScores(pool){
+  const agg=new Map();
+  for(const x of stats.sh||[]){if(x.s<LEVELS[0])continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom');let v=agg.get(k);if(!v)agg.set(k,v=[0,0]);v[0]++;v[1]+=x.r}
+  if(srvMap)for(const [k,v] of srvMap){const [a,H,st,lt,lv]=k.split('|');if(+lv!==LEVELS[0]||lt)continue;const kk=a+'|'+H+'|'+st,n=v[0]+v[2],w=v[1]+v[3],o=agg.get(kk);if(!o||n>o[0])agg.set(kk,[n,w])}
+  const out=new Map();
+  for(const a of pool){
+    const be=1/(1+payoutOf(a)/100);let best=-1,tot=0;
+    for(const H of testHs())for(const st in STRATS){const v=agg.get(a+'|'+H+'|'+st);if(!v)continue;tot+=v[0];if(v[0]<30)continue;const p=v[1]/v[0];best=Math.max(best,p+1.5*Math.sqrt(p*(1-p)/v[0])-be)}
+    out.set(a,tot<200?Math.max(0.08,best):best>-1?best:0.05);   // little data yet: keep trying it, but a promising pair still comes first
+  }
+  return out;
+}
+let focusList=null;
 function candidates(){
   const {out:busy,who}=partnerPairs();
-  const pool=S.src==='po'?poAssets.filter(a=>a.payout>=70&&!(S.noOtc&&a.otc)).sort((a,b)=>b.payout-a.payout).map(a=>a.asset):BIN.map(x=>x[0]);
-  const lim=S.src==='po'?6:pool.length;
+  let pool;
+  if(S.src==='po'){const ok=poAssets.filter(a=>a.payout>=70),real=ok.filter(a=>!a.otc);
+    pool=(real.length>=3?real:ok.filter(a=>!(S.noOtc&&a.otc))).map(a=>a.asset)}   // real-market pairs; OTC only when nothing else is open (weekends)
+  else pool=BIN.map(x=>x[0]);
+  const lim=scanLimit(),fk=lim+'|'+[...busy].sort().join(',');
+  // keep the same list for 20 minutes, so long expiries (up to an hour) get to finish
+  if(!(focusList&&focusList.k===fk&&Date.now()-focusList.t<20*60e3&&focusList.list.length===pool.length&&focusList.list.every(a=>pool.includes(a)))){
+    const sc=focusScores(pool);
+    focusList={k:fk,t:Date.now(),list:pool.slice().sort((a,b)=>(sc.get(b)-sc.get(a))||(payoutOf(b)-payoutOf(a)))};
+  }
+  pool=focusList.list;
   let mine=pool.filter(a=>!busy.has(a)||a===curAsset());
   splitInfo=null;
   if(busy.size&&mine.length>=3&&mine.length<pool.length)splitInfo={who,n:pool.length-mine.length};else mine=pool;
@@ -1034,7 +1109,8 @@ function scanTick(asset,t,p,q,b){
 }
 function pairScore(asset){
   let best=null,n=0,be=1/(1+payoutOf(asset)/100);
-  for(const st in STRATS){const e=edgeOf(shFor(asset,S.H,st),payoutOf(asset));n=Math.max(n,e.n);if(e.best&&(!best||e.best.m>best.m))best=Object.assign({st},e.best)}
+  const lrn=useLearned(S.H);
+  for(const st in STRATS){const e=edgeOf(shFor(asset,S.H,st),payoutOf(asset),fkey(asset,S.H,st,lrn),srvFn(asset,S.H,st,lrn));n=Math.max(n,e.n);if(e.best&&(!best||e.best.m>best.m))best=Object.assign({st},e.best)}
   return{asset,be,n,best,payout:payoutOf(asset)};
 }
 function isLive(a,now){const b=a===curAsset()?trades:(scan.get(a)||{}).buf||[];return b.length>0&&b[b.length-1].t>now-10000}
@@ -1155,9 +1231,10 @@ if(PO){
     const hb=[];let lp=null,lb=true;
     for(const x of d.ticks){const p=x[1],b=lp==null?true:p>lp?true:p<lp?false:lb;lp=p;lb=b;hb.push({t:x[0],p,q:1,b})}
     if(!hb.length)return;
-    if(d.asset===S.poAsset&&trades.length<=100){const old=trades;trades=hb.slice();const lt=hb[hb.length-1].t;for(const x of old)if(x.t>lt)trades.push(x);lastTickP=trades[trades.length-1].p}
-    else mergeHistory(d.asset,hb);
-    if(hb[hb.length-1].t-hb[0].t>10*60e3)replay(d.asset,hb,'Pocket Option');});
+    const recent=hb[hb.length-1].t>nowT()-15*60e3;   // older pieces are only practised on, never mixed into live prices
+    if(recent){if(d.asset===S.poAsset&&trades.length<=100){const old=trades;trades=hb.slice();const lt=hb[hb.length-1].t;for(const x of old)if(x.t>lt)trades.push(x);lastTickP=trades[trades.length-1].p}
+      else mergeHistory(d.asset,hb)}
+    if(hb[hb.length-1].t-hb[0].t>10*60e3)queueReplay(d.asset,hb,'Pocket Option');});
   PO.on('po:deals',onDeals);
   PO.on('po:balance',d=>{if(!d||!isFinite(d.balance))return;acctBal=d.balance;acctDemo=!!d.demo;rollDay();renderRisk()});
   PO.on('po:captured',d=>{
@@ -1734,7 +1811,23 @@ function syncErr(e){const m=String(e&&e.message||e);
 function packRec(x){return{st:x.st,s:x.s,H:x.H,a:x.a,m:x.m,g:x.g,t:x.t,r:x.r,h:x.h}}
 function unpackRec(o){if(!o||typeof o!=='object'||typeof o.a!=='string'||!(o.H>0)||!(o.t>0)||(o.r!==0&&o.r!==1))return null;if(o.st!=null&&!STRATS[o.st])return null;
   const x={st:o.st||'mom',s:+o.s||0,H:+o.H,a:o.a,g:o.g===0?0:1,t:+o.t,r:o.r};if(o.m)x.m=o.m;if(o.h)x.h=1;return x}
-function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length,ap:S.autoPick?1:0,src:S.src,w:[curAsset(),...scan.keys()].slice(0,10)}}
+function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length,ap:S.autoPick?1:0,src:S.src,w:[curAsset(),...scan.keys()].slice(0,16),pt:lastLiveT||undefined}}
+// totals of ALL shared practice results (server side), refreshed every 5 minutes
+async function fetchSummary(code){
+  try{const r=await sbRpc('sync_summary',{p_code:code});if(code!==SY.code)return;applySummary(r)}catch(e){}
+}
+function applySummary(r){
+    const m=new Map(),pool=new Map();
+    for(const row of r.rows||[]){const [a,h,st,lt,g,lvl,n,w]=row;
+      for(const [M,k] of [[m,a+'|'+h+'|'+st+'|'+lt+'|'+lvl],[pool,'*|'+h+'|'+st+'|'+lt+'|'+lvl]]){let v=M.get(k);if(!v)M.set(k,v=[0,0,0,0]);v[g?2:0]+=n;v[g?3:1]+=w}}
+    srvMap=m;srvPool=pool;srvAt=Date.now();srvTotal=r.total;stratCache.clear();computeAT();renderWinning();if(TABBED&&curTab==='pairs')renderPairs();
+}
+function srvFn(asset,H,st,learned){
+  if(!srvMap||!SY.code)return null;
+  const M=asset?srvMap:srvPool,base=(asset||'*')+'|'+H+'|'+st+'|'+(st==='mom'&&learned?'L':'')+'|';
+  return t=>{const v=M.get(base+t);return v?(gatesOn()?{n:v[2],w:v[3]}:{n:v[0]+v[2],w:v[1]+v[3]}):null};
+}
+function pushWatchdog(){if(PO&&PO.mobile&&PO.setWatchdog)PO.setWatchdog({on:!!(S.watchPC&&SY.code),code:SY.code||'',url:SB_URL,key:SB_KEY})}
 let lastSplitKey='';
 function checkSplit(){if(!S.autoPick)return;const k=[...partnerPairs().out].sort().join(',');if(k!==lastSplitKey){lastSplitKey=k;startScan();renderScan()}}
 async function syncNow(){
@@ -1761,6 +1854,7 @@ async function syncNow(){
     if(gen!==syncGen){stale=true;return}
     SY.cur=cur;                                    // …then remember how far we've downloaded
     checkSplit();
+    if(Date.now()-srvAt>5*60e3)fetchSummary(code);
     SY.last=Date.now();SY.err='';SY.got=(SY.got||0)+got;store.set('sync',SY);
   }catch(e){if(gen===syncGen){SY.err=syncErr(e);store.set('sync',SY)}else stale=true}
   finally{syncBusy=false;renderSync();if(stale&&SY.code)setTimeout(()=>{syncNow()},200)}
@@ -1773,9 +1867,10 @@ function renderSync(){
     'Synced '+agoTxt(Date.now()-SY.last)+(syncTotal!=null?' · '+syncTotal.toLocaleString()+' practice calls shared':'')+(SY.got?' · '+SY.got.toLocaleString()+' brought in from your other device':'')+(others.length?'':' · <span class="pend">waiting for your other device to link</span>');
   const tag=on?'Sync code <b>'+esc(SY.code.slice(0,4))+'-…</b> · ':'';
   $('syncline').innerHTML=!on?'':!others.length?tag+'<span class="pend">waiting for your other device to link with the same code</span>':tag+others.map(d=>{const i=d.i||{},age=now-d.seen;
-    return'Linked <b>'+esc(i.n||'device')+'</b>: '+(age<3*60e3?'<span class="win">online</span>':'last seen '+agoTxt(age))+(i.a?' · '+esc(i.a)+(i.H?' '+esc(expLabel(i.H)):''):'')+' · Auto signals '+(i.auto?'on':'off')+(i.sh!=null?' · '+(+i.sh).toLocaleString()+' practice calls':'')}).join('<br>');
+    const idle=i.pt&&age<3*60e3&&now-i.pt>20*60e3;
+    return'Linked <b>'+esc(i.n||'device')+'</b>: '+(age<3*60e3?(idle?'<span class="loss">online but not practising for '+agoTxt(now-i.pt).replace(' ago','')+'</span>':'<span class="win">online</span>'):(age>20*60e3&&/^PC/.test(d.d)?'<span class="loss">⚠ last seen '+agoTxt(age)+' — it may be asleep or offline</span>':'last seen '+agoTxt(age)))+(i.a?' · '+esc(i.a)+(i.H?' '+esc(expLabel(i.H)):''):'')+' · Auto signals '+(i.auto?'on':'off')+(i.sh!=null?' · '+(+i.sh).toLocaleString()+' practice calls':'')}).join('<br>');
 }
-function syncStart(code){syncGen++;SY.code=code;SY.cur=0;SY.got=0;SY.err='';SY.last=0;(stats.sh||[]).forEach(x=>{delete x.y});store.set('sync',SY);saveStats();renderSync();syncNow()}
+function syncStart(code){syncGen++;srvMap=null;srvPool=null;srvAt=0;SY.code=code;setTimeout(pushWatchdog,0);SY.cur=0;SY.got=0;SY.err='';SY.last=0;(stats.sh||[]).forEach(x=>{delete x.y});store.set('sync',SY);saveStats();renderSync();syncNow()}
 $('syncNew').addEventListener('click',()=>{if(!confirm('Create a new sync code on this device?\n\nIf your other device already shows a sync code, tap Cancel and type that code into the box here instead. Both devices must use the same code.'))return;syncStart(randCode(24))});
 $('syncJoin').addEventListener('click',()=>{const c=normCode($('syncIn').value);
   if(c.length<24){$('syncstat').innerHTML='<span class="loss">That code looks too short. It has 24 letters and numbers, like ABCD-EFGH-…</span>';return}
@@ -1783,14 +1878,16 @@ $('syncJoin').addEventListener('click',()=>{const c=normCode($('syncIn').value);
 $('syncIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('syncJoin').click()});
 $('syncGo').addEventListener('click',()=>syncNow());
 $('syncCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(showCode(SY.code));$('syncCopy').textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('syncCode'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('syncCopy').textContent='Selected'}setTimeout(()=>$('syncCopy').textContent='Copy',2000)});
-$('syncStop').addEventListener('click',()=>{if(!confirm('Unlink this device? It keeps the practice results it already has.'))return;syncGen++;SY.code=null;SY.cur=0;SY.err='';syncDevs=[];syncTotal=null;store.set('sync',SY);renderSync()});
+$('syncStop').addEventListener('click',()=>{if(!confirm('Unlink this device? It keeps the practice results it already has.'))return;syncGen++;SY.code=null;srvMap=null;srvPool=null;setTimeout(pushWatchdog,0);SY.cur=0;SY.err='';syncDevs=[];syncTotal=null;store.set('sync',SY);renderSync()});
 $('syncWipe').addEventListener('click',async()=>{if(!confirm('Delete the shared practice results from the sync server for all linked devices? Each device keeps its own copy, and this device is unlinked.'))return;
-  try{await sbRpc('sync_wipe',{p_code:SY.code});syncGen++;SY.code=null;SY.cur=0;SY.err='';syncDevs=[];syncTotal=null;store.set('sync',SY);renderSync();$('syncstat').textContent='Synced data deleted.'}catch(e){$('syncstat').innerHTML='<span class="loss">'+esc(syncErr(e))+'</span>'}});
+  try{await sbRpc('sync_wipe',{p_code:SY.code});syncGen++;SY.code=null;srvMap=null;srvPool=null;setTimeout(pushWatchdog,0);SY.cur=0;SY.err='';syncDevs=[];syncTotal=null;store.set('sync',SY);renderSync();$('syncstat').textContent='Synced data deleted.'}catch(e){$('syncstat').innerHTML='<span class="loss">'+esc(syncErr(e))+'</span>'}});
 setInterval(()=>{syncNow()},60000);setInterval(()=>{try{renderSync()}catch(e){}},20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&SY.code&&Date.now()-(SY.last||0)>20000)syncNow()});
 renderSync();setTimeout(()=>{syncNow()},3000);
+if(PO&&PO.mobile&&PO.setWatchdog){$('watchbox').hidden=false;$('watchChk').checked=!!S.watchPC;
+  $('watchChk').addEventListener('change',e=>{S.watchPC=e.target.checked;saveS();pushWatchdog()});setTimeout(pushWatchdog,1500)}
 renderDelay();renderPriceCheck();
-window.__pulseT={issue,hideFlash,notify,measureDelay,priceCheck,partnerPairs,candidates,holdsRecent,edgeOf,renderScan,curAsset,nowT,S,setDevs:d=>{syncDevs=d;syncSkew=0},setCode:c=>{SY.code=c},trades:()=>trades,idb:()=>({ok:idbOK,max:shMax})};   // for testing
+window.__pulseT={uncovered,addIv,queueReplay,levelEval,focusScores,scanLimit,applySummary,renderWinning,getStats:()=>stats,issue,hideFlash,notify,measureDelay,priceCheck,partnerPairs,candidates,holdsRecent,edgeOf,renderScan,curAsset,nowT,S,setDevs:d=>{syncDevs=d;syncSkew=0},setCode:c=>{SY.code=c},trades:()=>trades,idb:()=>({ok:idbOK,max:shMax})};   // for testing
 window.__pulseCheck=()=>{const sh=stats.sh||[];return{n:sh.length,dup:sh.length-new Set(sh.map(dkOf)).size,unsent:sh.filter(x=>!x.y).length,assets:[...new Set(sh.map(x=>x.a))],btc:sh.filter(x=>x.a==='BTCUSDT').length}};   // read-only, for testing
 
 // ---- phone layout: bottom tabs, reading tiles with small trend lines, pairs list
@@ -1846,7 +1943,7 @@ function renderPairs(){
   const items=pickItems().filter(x=>!(S.noOtc&&x.otc)).sort((a,b)=>((b.payout||0)-(a.payout||0))||(a.otc-b.otc)||a.label.localeCompare(b.label)).slice(0,30);
   $('pairnote').textContent=(S.src==='po'?(poAssets.length?'Pocket Option pairs by payout':'Log in to Pocket Option to see live payouts'):'Binance crypto pairs')+' · proven status for '+expLabel(S.H)+' trades'+(S.autoPick?' · Auto-pick is on':'');
   $('pairlist').innerHTML=items.map(x=>{const sc=pairScore(x.asset),b=sc.best;
-    const st=b&&b.fade?`<span class="no">Faded</span> · was ahead, but its newest practice results are below ${(sc.be*100).toFixed(0)}%`:b&&b.m>0?`<span class="ok">Proven: ${(b.wr*100).toFixed(0)}% wins over ${b.n} practice calls</span> · ${STRATS[b.st]}`:b?`<span class="no">Not proven</span> · best ${(b.wr*100).toFixed(0)}% over ${b.n}, needs ${(sc.be*100).toFixed(0)}%+ after luck`:sc.n?`<span class="no">Learning</span> · ${sc.n} practice calls`:'No practice results yet';
+    const st=b&&b.m<=0&&b.flag&&!b.fade?`<span class="no">Checking</span> · looked promising, now proving it on new results (${Math.min(b.cn,CONF_N)}/${CONF_N})`:b&&b.fade?`<span class="no">Faded</span> · was ahead, but its newest practice results are below ${(sc.be*100).toFixed(0)}%`:b&&b.m>0?`<span class="ok">Proven: ${(b.wr*100).toFixed(0)}% wins over ${b.n} practice calls</span> · ${STRATS[b.st]}`:b?`<span class="no">Not proven</span> · best ${(b.wr*100).toFixed(0)}% over ${b.n}, needs ${(sc.be*100).toFixed(0)}%+ after luck`:sc.n?`<span class="no">Learning</span> · ${sc.n} practice calls`:'No practice results yet';
     return`<button type="button" data-a="${esc(x.asset)}" class="${x.asset===curAsset()?'cur':''}"><span class="pn">${esc(x.label)}${x.otc&&!/otc/i.test(x.label)?' OTC':''}</span><span class="pp ${x.payout&&x.payout<70?'lo':''}">${x.payout?esc(x.payout)+'%':''}</span><span class="ps">${st}</span></button>`}).join('')||'<div class="small mute">No pairs to show.</div>';
 }
 $('pairNoOtc').addEventListener('change',e=>{setNoOtc(e.target.checked);renderPairs()});

@@ -39,8 +39,8 @@ jobs:
       - name: Add Pulse's native Pocket Option connection
         run: |
           cp android-extra/*.java android/app/src/main/java/com/hackerbones/pulse/
-          sed -i '0,/^dependencies {/s//dependencies {\n    implementation "com.squareup.okhttp3:okhttp:4.12.0"\n    implementation "androidx.security:security-crypto:1.1.0-alpha06"\n    implementation "androidx.webkit:webkit:$androidxWebkitVersion"/' android/app/build.gradle
-          grep -n "okhttp\|security-crypto\|webkit" android/app/build.gradle
+          sed -i '0,/^dependencies {/s//dependencies {\n    implementation "com.squareup.okhttp3:okhttp:4.12.0"\n    implementation "androidx.security:security-crypto:1.1.0-alpha06"\n    implementation "androidx.webkit:webkit:$androidxWebkitVersion"\n    implementation "androidx.work:work-runtime:2.9.1"/' android/app/build.gradle
+          grep -n "okhttp\|security-crypto\|webkit\|work-runtime" android/app/build.gradle
       - run: npx cap sync android
       - name: Add a backup Maven Central mirror
         run: |

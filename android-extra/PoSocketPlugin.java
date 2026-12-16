@@ -1,6 +1,7 @@
 package com.hackerbones.pulse;
 
 import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -29,6 +30,11 @@ import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import androidx.work.Constraints;
+import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.NetworkType;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkManager;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -198,11 +204,37 @@ public class PoSocketPlugin extends Plugin {
     }
 
     // ---- the session, stored with Android Keystore encryption, inside this app only
-    private SharedPreferences prefs() throws Exception {
-        MasterKey key = new MasterKey.Builder(getContext()).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
-        return EncryptedSharedPreferences.create(getContext(), "pulse_secure", key,
+    static SharedPreferences securePrefs(Context ctx) throws Exception {
+        MasterKey key = new MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+        return EncryptedSharedPreferences.create(ctx, "pulse_secure", key,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+    }
+    private SharedPreferences prefs() throws Exception { return securePrefs(getContext()); }
+
+    // ---- background check (every 15 minutes, even with Pulse closed) that the linked PC is still practising
+    @PluginMethod
+    public void setWatchdog(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        String code = call.getString("code", "");
+        String url = call.getString("url", "");
+        String key = call.getString("key", "");
+        try {
+            prefs().edit().putBoolean("w_on", on).putString("w_code", code == null ? "" : code)
+                .putString("w_url", url == null ? "" : url).putString("w_key", key == null ? "" : key).apply();
+            WorkManager wm = WorkManager.getInstance(getContext());
+            if (on && code != null && code.length() >= 24 && url != null && url.startsWith("https://")) {
+                Constraints c = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+                PeriodicWorkRequest r = new PeriodicWorkRequest.Builder(PulseWatchWorker.class, 15, TimeUnit.MINUTES)
+                    .setConstraints(c).build();
+                wm.enqueueUniquePeriodicWork("pulse-watchdog", ExistingPeriodicWorkPolicy.UPDATE, r);
+            } else {
+                wm.cancelUniqueWork("pulse-watchdog");
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not set up the PC check: " + e.getMessage());
+        }
     }
 
     @PluginMethod

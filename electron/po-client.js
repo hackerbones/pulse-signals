@@ -55,7 +55,7 @@ class POClient extends EventEmitter {
 
   // Extra pairs to stream at the same time (used by auto-pick to compare markets).
   setWatch(list) {
-    const next = new Set((list || []).filter(a => typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)).slice(0, 8));
+    const next = new Set((list || []).filter(a => typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)).slice(0, 16));
     if (this.authed) {
       for (const a of this.watch) if (!next.has(a) && a !== this.asset) this._send('42' + JSON.stringify(['unSubscribeSymbol', a]));
       for (const a of next) if (!this.watch.has(a)) this._send('42' + JSON.stringify(['subscribeSymbol', a]));
@@ -127,9 +127,10 @@ class POClient extends EventEmitter {
   }
 
   // Ask for recent price history of a pair (best effort: Pocket Option's history request is undocumented).
-  requestHistory(asset, seconds) {
+  // `before` (seconds) asks for an older stretch, ending that long ago; Pulse fetches up to a day in 4-hour pieces.
+  requestHistory(asset, seconds, before) {
     if (!this.authed || typeof asset !== 'string') return;
-    const now = Math.floor(Date.now() / 1000) + Math.round((this.offset || 0) / 1000);
+    const now = Math.floor(Date.now() / 1000) + Math.round((this.offset || 0) / 1000) - Math.max(0, Math.min(172800, Number(before) || 0));
     this._send('42' + JSON.stringify(['loadHistoryPeriod', { asset, index: now * 100, time: now, offset: Math.min(14400, seconds || 7200), period: 5 }]));
   }
 

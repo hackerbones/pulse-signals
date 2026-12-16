@@ -202,21 +202,23 @@
     forget: function () { stop(); emit('po:status', { state: 'stopped' }); return P.forgetSession(); },
     setAsset: function (a) { if (SAFE.test(String(a))) { c.asset = String(a); if (c.authed) subscribe(); } return Promise.resolve(); },
     setWatch: function (list) {
-      var next = (Array.isArray(list) ? list : []).map(String).filter(function (a) { return SAFE.test(a); }).slice(0, 8);
+      var next = (Array.isArray(list) ? list : []).map(String).filter(function (a) { return SAFE.test(a); }).slice(0, 12);
       if (c.authed) {
         c.watch.forEach(function (a) { if (next.indexOf(a) < 0 && a !== c.asset) send('42' + JSON.stringify(['unSubscribeSymbol', a])); });
         next.forEach(function (a) { if (c.watch.indexOf(a) < 0) send('42' + JSON.stringify(['subscribeSymbol', a])); });
       }
       c.watch = next; return Promise.resolve();
     },
-    requestHistory: function (asset, seconds) {
+    requestHistory: function (asset, seconds, before) {
       if (c.authed && SAFE.test(String(asset))) {
-        var now = Math.floor(Date.now() / 1000) + Math.round((c.offset || 0) / 1000);
+        var now = Math.floor(Date.now() / 1000) + Math.round((c.offset || 0) / 1000) - Math.max(0, Math.min(172800, Number(before) || 0));
         send('42' + JSON.stringify(['loadHistoryPeriod', { asset: String(asset), index: now * 100, time: now, offset: Math.min(14400, seconds || 7200), period: 5 }]));
       }
       return Promise.resolve();
     },
     openLogin: function () { return P.openLogin(); },
+    // background check (every 15 minutes, even with Pulse closed) that the linked PC is still practising
+    setWatchdog: function (o) { return P.setWatchdog ? P.setWatchdog(o || {}).catch(function () {}) : Promise.resolve(); },
     on: function (ch, cb) { if (/^po:/.test(ch)) (handlers[ch] = handlers[ch] || []).push(cb); }
   };
 })();
