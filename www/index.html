@@ -803,8 +803,8 @@ function renderHours(){
   $('hrsub').textContent='· UTC'+(S.tz>=0?'+':'')+S.tz+' · '+expLabel(S.H)+' · '+(pairOnly?dispName(curAsset()):'all pairs');
   $('hours').innerHTML=hs.map((x,i)=>{const r=x.n?x.w/x.n:0,cls=x.n<15?'':r>be?'good':'bad';
     return`<div class="hc ${i===k?'now':''}" title="${String(i).padStart(2,'0')}:00 — ${x.n?Math.round(r*100)+'% over '+x.n:'no data'}"><div class="hb ${cls}" style="height:${x.n?Math.max(4,Math.round(r*70)):2}px"></div><div class="hl">${i%3===0?i:''}</div></div>`}).join('');
-  const best=hs.map((x,i)=>({i,r:x.n>=15?x.w/x.n:0,n:x.n})).filter(x=>x.n>=15).sort((a,b)=>b.r-a.r).slice(0,3);
-  $('hrnote').textContent=total<100?'Builds up as practice calls collect ('+total+' so far). Green = above break-even, red = below, grey = not enough data.':best.length?'Best so far: '+best.map(x=>String(x.i).padStart(2,'0')+':00 ('+Math.round(x.r*100)+'%)').join(', ')+'. Break-even '+Math.round(be*100)+'%.':'';
+  const best=hs.map((x,i)=>({i,r:x.n>=15?x.w/x.n:0,n:x.n})).filter(x=>x.n>=15&&x.r>be).sort((a,b)=>b.r-a.r).slice(0,3);
+  $('hrnote').textContent=total<100?'Builds up as practice calls collect ('+total+' so far). Green = above break-even, red = below, grey = not enough data.':best.length?'Above break-even so far: '+best.map(x=>String(x.i).padStart(2,'0')+':00 ('+Math.round(x.r*100)+'%)').join(', ')+'. Break-even '+Math.round(be*100)+'%. Not proven, so it can still be luck.':'No hour is above break-even ('+Math.round(be*100)+'%) yet.';
 }
 function decide(a){
   const thr=thrNow();
@@ -866,10 +866,10 @@ function renderWinning(){
   const total=Math.max((stats.sh||[]).length,srvTotal||0),pos=rows.filter(r=>r.e.best.m>0);
   const can=a=>S.src==='po'?poAssets.some(z=>z.asset===a):BIN.some(z=>z[0]===a);
   $('win').tBodies[0].innerHTML=rows.slice(0,8).map(r=>{const b=r.e.best,diff=(b.wr-r.e.be)*100;
-    return`<tr><td>${esc(dispName(r.a))}</td><td>${expLabel(r.H)}</td><td>${stratName(r.st,r.lrn)}</td><td>${(b.wr*100).toFixed(0)}% <span class="mute">(strength ${b.t}+)</span></td><td>${b.n}</td><td class="${b.m>0?'pos':'neg'}">${b.fade?'faded lately · ':''}${diff>=0?'+':''}${diff.toFixed(1)} pts${b.m>0?' · proven'+(b.how==='confirmed'?' on new results':b.how==='shared'?' (all devices)':''):b.flag?' · <span class="pend">checking new results '+Math.min(b.cn,CONF_N)+'/'+CONF_N+'</span>':''}</td><td>${can(r.a)?`<button data-a="${esc(r.a)}" data-h="${r.H}">Use</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">Not enough practice calls yet.</td></tr>';
+    return`<tr><td>${esc(dispName(r.a))}</td><td>${expLabel(r.H)}</td><td>${stratName(r.st,r.lrn)}</td><td>${(b.wr*100).toFixed(0)}% <span class="mute">(strength ${b.t}+)</span></td><td>${b.n}</td><td class="${b.m>0?'pos':diff>=0?'mute':'neg'}">${b.fade?'faded lately · ':''}${diff>=0?'+':''}${diff.toFixed(1)} pts${b.m>0?' · proven'+(b.how==='confirmed'?' on new results':b.how==='shared'?' (all devices)':''):b.flag?' · <span class="pend">checking new results '+Math.min(b.cn,CONF_N)+'/'+CONF_N+'</span>':''}</td><td>${can(r.a)?`<button data-a="${esc(r.a)}" data-h="${r.H}">Use</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">Not enough practice calls yet.</td></tr>';
   $('winnote').textContent=total<60?'Fills in as practice calls come in — every pair, '+Object.keys(STRATS).length+' strategies, '+testHs().map(expLabel).join(', ')+'.'
     :pos.length?pos.length+' combination'+(pos.length>1?'s are':' is')+' proven above break-even so far. "Proven" means the win rate is above break-even even after allowing for luck.'
-    :'Nothing is proven above break-even yet after '+total.toLocaleString()+' practice results'+(srvMap?' (all devices)':'')+'. Promising ones are flagged and then have to prove themselves on new results. Green numbers without "proven" can still be luck.';
+    :'Nothing is proven above break-even yet after '+total.toLocaleString()+' practice results'+(srvMap?' (all devices)':'')+'. Promising ones are flagged and then have to prove themselves on new results. Green = proven. Grey = above break-even but not proven yet, so it can still be luck. Red = below break-even.';
 }
 $('win').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;
   const a=b.dataset.a,H=+b.dataset.h;if(S.autoPick){S.autoPick=false;pickNote='';startScan()}
@@ -1542,7 +1542,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.1';
+let APP_VERSION='2.10.2';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
