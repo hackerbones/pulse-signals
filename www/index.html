@@ -511,7 +511,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.9.0</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.10.0</p>
 <div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><div class="row" style="justify-content:center;gap:10px"><button id="ftook" type="button">I took it</button><button id="fok" type="button">Got it</button></div></div></div>
 <div id="pnl" class="def" hidden aria-label="Profit and loss today">
   <div id="pnlbar" title="Drag to move"><span class="grip" aria-hidden="true">⋮⋮</span><b id="pnlsum">Today $0.00</b><span id="pnlwl" class="small mute"></span><button id="pnltog" type="button" aria-expanded="false" aria-label="Show details">▴</button></div>
@@ -643,8 +643,9 @@ let srvMap=null,srvPool=null,srvAt=0,srvTotal=null;   // shared results from the
 // Fewer strength levels to test (5 instead of 12), so fewer chances for luck to look like an edge.
 const LEVELS=[40,50,60,70,80];
 // Two-step proof: once a combination looks promising it is "flagged", then it must prove itself on NEW results only.
-// Fresh results can't have been picked for looking good, so a normal-strength check (2.5) is enough there.
-const CONF_Z=2.5,CONF_N=100;
+// Fresh results can't have been picked for looking good, so a somewhat lighter check (2.75 instead of 3) is used there.
+// Simulated: 0 false proofs with no edge; ~0.6% at exactly break-even; a real 60% edge proven after ~430 new results.
+const CONF_Z=2.75,CONF_N=100;
 const fkey=(a,H,st,learned)=>a+'|'+H+'|'+st+(st==='mom'&&learned?'L':'');
 // Each strength level: the strongest honest case among (1) this device's results, (2) all shared results on the
 // sync server, (3) new results since the combination was flagged. Every case must also hold on the newest results.
@@ -1541,7 +1542,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.9.0';
+let APP_VERSION='2.10.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
