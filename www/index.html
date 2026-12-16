@@ -484,7 +484,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
-<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.8.0</p>
+<p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.8.1</p>
 <div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><div class="row" style="justify-content:center;gap:10px"><button id="ftook" type="button">I took it</button><button id="fok" type="button">Got it</button></div></div></div>
 <nav id="tabbar" aria-label="Sections">
   <button type="button" data-tab="sig"><span class="badge"></span><svg viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>Signal</button>
@@ -1420,7 +1420,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.8.0';
+let APP_VERSION='2.8.1';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1663,7 +1663,7 @@ async function syncNow(){
 function agoTxt(ms){const s=Math.max(0,Math.round(ms/1000));return s<45?'just now':s<3600?Math.max(1,Math.round(s/60))+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago'}
 function renderSync(){
   const on=!!SY.code;$('syncoff').hidden=on;$('syncon').hidden=!on;if(on)$('syncCode').textContent=showCode(SY.code);
-  const now=Date.now()+syncSkew,others=syncDevs.filter(d=>d.d!==SY.dev);
+  const now=Date.now()+syncSkew,others=syncDevs.filter(d=>d.d!==SY.dev&&now-d.seen<24*3600e3);   // an old ID (e.g. after reinstalling) drops off after a day
   $('syncstat').innerHTML=!on?'':SY.err?'<span class="loss">'+esc(SY.err)+'</span>':!SY.last?'Syncing… the first sync can take a minute.':
     'Synced '+agoTxt(Date.now()-SY.last)+(syncTotal!=null?' · '+syncTotal.toLocaleString()+' practice calls shared':'')+(SY.got?' · '+SY.got.toLocaleString()+' brought in from your other device':'')+(others.length?'':' · <span class="pend">waiting for your other device to link</span>');
   const tag=on?'Sync code <b>'+esc(SY.code.slice(0,4))+'-…</b> · ':'';
