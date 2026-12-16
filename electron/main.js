@@ -8,7 +8,6 @@ let autoUpdater = null;
 try { ({ autoUpdater } = require('electron-updater')); } catch (e) { /* updater not bundled */ }
 
 let win = null;
-let poWin = null;
 const po = new POClient();
 const sessionFile = () => path.join(app.getPath('userData'), 'po-session.bin');
 const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
@@ -67,53 +66,62 @@ ipcMain.handle('po:asset', (_e, a) => {
 ipcMain.handle('po:historyReq', (_e, a, s, b) => { if (typeof a === 'string' && /^[#A-Za-z0-9_.\-]{2,40}$/.test(a)) po.requestHistory(a, Number(s) || 7200, Number(b) || 0); });
 ipcMain.handle('po:watch', (_e, list) => { if (Array.isArray(list)) po.setWatch(list.map(String)); });
 
-// ---- built-in Pocket Option window: log in there and the session is picked up by itself
+// ---- built-in Pocket Option panel: it opens INSIDE the Pulse window (a <webview> in the page), and the login
+// you make there is picked up by itself. Only Pocket Option pages may load in it.
 const PO_URL = 'https://pocketoption.com/en/cabinet/demo-quick-high-low/';
-const poAlive = () => poWin && !poWin.isDestroyed();
+const PO_PART = 'persist:pocketoption';
+let poWC = null;   // the panel's page
 const poStatus = (state, msg) => send('po:winStatus', { state, msg: msg || '' });
-// Messages from the window's own small script (electron/po-window.js): its login line and the pair you open.
+// Messages from the panel's own small script (electron/po-window.js): its login line and the pair you open.
 ipcMain.on('po:frame', (e, d) => {
-  if (!poAlive() || e.sender !== poWin.webContents || typeof d !== 'string') return;
-  if (d.startsWith('42["auth"')) captureSession(d, 'the app window');
-  else if (d.startsWith('42["changeSymbol"')) { try { viewAsset(JSON.parse(d.slice(2))[1].asset, 'the app window'); } catch (err) {} }
+  if (!poWC || poWC.isDestroyed() || e.sender !== poWC || typeof d !== 'string') return;
+  if (d.startsWith('42["auth"')) captureSession(d, 'the Pocket Option panel');
+  else if (d.startsWith('42["changeSymbol"')) { try { viewAsset(JSON.parse(d.slice(2))[1].asset, 'the Pocket Option panel'); } catch (err) {} }
 });
 ipcMain.handle('po:openExternal', () => shell.openExternal('https://pocketoption.com/en/cabinet/'));
-ipcMain.handle('po:openLogin', async () => {
-  if (poAlive()) { if (poWin.isMinimized()) poWin.restore(); poWin.show(); poWin.focus(); return; }
-  poWin = new BrowserWindow({
-    width: 1280, height: 860, title: 'Pocket Option', backgroundColor: '#1b2132', autoHideMenuBar: true, show: true,
-    icon: path.join(__dirname, '..', 'www', 'icon-512.png'),
-    webPreferences: { partition: 'persist:pocketoption', contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'po-window.js') }
-  });
-  const win2 = poWin, wc = win2.webContents;
-  const alive = () => !win2.isDestroyed() && !wc.isDestroyed();
-  // Look like the Chrome this window really is (same version), just without the app's own name in it.
+// "Open Pocket Option": bring Pulse to the front and open the panel inside it.
+ipcMain.handle('po:openLogin', async () => { showWin(); send('po:panel', 'open'); });
+
+// The page asks to attach a panel: lock it down (Pocket Option only, its own saved login, no Node, our small script).
+function guardWebview(e, wp, params) {
+  const src = String(params.src || 'about:blank');
+  if (params.partition !== PO_PART || !(src === 'about:blank' || isPO(src))) { e.preventDefault(); return; }
+  delete wp.preloadURL;
+  wp.preload = path.join(__dirname, 'po-window.js');
+  wp.contextIsolation = true; wp.nodeIntegration = false; wp.nodeIntegrationInSubFrames = false; wp.sandbox = true; wp.webSecurity = true;
+  params.allowpopups = false;
+}
+function setupPanel(wc) {
+  if (poWC && !poWC.isDestroyed() && poWC !== wc) { try { poWC.close(); } catch (err) {} }
+  poWC = wc;
+  const alive = () => !wc.isDestroyed();
+  // Look like the Chrome this really is (same version), just without the app's own name in it.
   wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|pulse-signals|Pulse Signals)\/[\d.]+/gi, ''));
   const showError = msg => {
     if (!alive()) return;
     poStatus('error', msg);
     const html = '<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#06222e;color:#e6f6fb;font:16px/1.5 system-ui,sans-serif;padding:32px">'
       + '<h2 style="margin-top:0">Pocket Option didn\'t load</h2><p>' + String(msg).replace(/[<>&]/g, '') + '</p>'
-      + '<p>Press <b>F5</b> to try again. If it keeps failing, use <b>Open in my browser</b> in Pulse, or Brave with the Pulse extension — they do the same job.</p></body>';
+      + '<p>Press <b>F5</b> (or ⟳ on the panel) to try again. If it keeps failing, use <b>Open in my browser</b> in Pulse, or Brave with the Pulse extension — they do the same job.</p></body>';
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   };
   poStatus('loading', 'Opening Pocket Option…');
   wc.on('did-start-loading', () => { if (alive() && !wc.getURL().startsWith('data:')) poStatus('loading', 'Loading Pocket Option…'); });
-  wc.on('did-finish-load', () => { if (alive() && !wc.getURL().startsWith('data:')) poStatus('loaded', 'Pocket Option window is open — log in there.'); });
+  wc.on('did-finish-load', () => { if (alive() && !wc.getURL().startsWith('data:')) poStatus('loaded', 'Pocket Option is open in the panel — log in there.'); });
   wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain && code !== -3) showError(desc + ' (' + code + ') while opening ' + url); });
   wc.on('render-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit') showError('The page stopped working (' + d.reason + ').'); });
   wc.on('unresponsive', () => poStatus('loading', 'Pocket Option is slow to respond…'));
-  // F5 reloads; Ctrl+Shift+I opens the developer tools for this window (handy if something goes wrong).
+  // F5 reloads; Ctrl+Shift+I opens the developer tools for the panel (handy if something goes wrong).
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown' || !alive()) return;
-    if (i.key === 'F5') { e.preventDefault(); if (wc.getURL().startsWith('data:')) wc.loadURL(PO_URL).catch(() => {}); else wc.reload(); }
+    if (i.key === 'F5') { e.preventDefault(); if (wc.getURL().startsWith('data:') || wc.getURL() === 'about:blank') wc.loadURL(PO_URL).catch(() => {}); else wc.reload(); }
     else if (i.control && i.shift && String(i.key).toLowerCase() === 'i') { e.preventDefault(); wc.openDevTools({ mode: 'detach' }); }
   });
-  // If the page is still blank after 40 s, say so instead of leaving an empty window.
+  // If the page is still blank after 40 s, say so instead of leaving an empty panel.
   const blankT = setTimeout(() => {
     if (!alive() || wc.getURL().startsWith('data:')) return;
     wc.executeJavaScript('document.body ? document.body.innerText.trim().length : 0', true).then(n => {
-      if (!n) showError('The page stayed empty for 40 seconds. Your connection may be slow, or Pocket Option\'s security check may be refusing this window.');
+      if (!n) showError('The page stayed empty for 40 seconds. Your connection may be slow, or Pocket Option\'s security check may be refusing this panel.');
     }).catch(() => {});
   }, 40000);
   wc.setWindowOpenHandler(({ url }) => {
@@ -122,10 +130,13 @@ ipcMain.handle('po:openLogin', async () => {
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, url) => { if (!isPO(url) && !url.startsWith('data:')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
-  // Closing this window only closes this window — the main app keeps running.
-  win2.on('closed', () => { clearTimeout(blankT); if (poWin === win2) poWin = null; poStatus('closed', ''); });
+  wc.on('will-redirect', (e, url) => { if (!isPO(url) && !url.startsWith('data:')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+  // Closing the panel frees its memory; Pulse keeps running.
+  wc.once('destroyed', () => { clearTimeout(blankT); if (poWC === wc) poWC = null; poStatus('closed', ''); });
   wc.loadURL(PO_URL).catch(() => {});
-});
+}
+// the panel's reload button
+ipcMain.handle('po:panelReload', () => { if (poWC && !poWC.isDestroyed()) { const u = poWC.getURL(); if (!u || u.startsWith('data:') || u === 'about:blank') poWC.loadURL(PO_URL).catch(() => {}); else poWC.reload(); } });
 
 // ---- Telegram alerts: the user's own bot sends signals and results to their phone
 const TG = process.env.TG_API_BASE || 'https://api.telegram.org';
@@ -322,9 +333,12 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: true,              // the Pocket Option panel (locked down in guardWebview)
       preload: path.join(__dirname, 'preload.js')
     }
   });
+  win.webContents.on('will-attach-webview', guardWebview);
+  win.webContents.on('did-attach-webview', (_e, wc) => setupPanel(wc));
 
   win.loadFile(path.join(__dirname, '..', 'www', 'index.html'));
 

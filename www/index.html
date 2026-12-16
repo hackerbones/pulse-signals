@@ -160,6 +160,17 @@ body.mini #pnl{display:none!important}
 #pnllist .pdel{min-height:22px;min-width:26px;padding:0 6px;margin-left:auto;font-size:12px;line-height:1;background:transparent;border:1px solid #ffffff22;color:var(--mute)}
 #pnllist .w{color:var(--up)}#pnllist .l{color:var(--down)}#pnllist .tg{color:var(--mute);font-size:11px}
 /* ---- signal flash: impossible to miss */
+#popanel{position:fixed;z-index:50;display:flex;flex-direction:column;background:#06222e;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 44px #000b;overflow:hidden}
+#popanel[hidden]{display:none}
+#pohead{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 12px;background:#0b3446;cursor:grab;user-select:none;touch-action:none;flex:0 0 auto}
+#pohead b{white-space:nowrap}#postat{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pohead button{min-height:30px;min-width:34px;padding:0 8px;line-height:1}
+#pobody{flex:1;position:relative;min-height:0;background:#1b2132}
+#pobody webview{position:absolute;inset:0;width:100%;height:100%;border:0}
+#popanel.min #pobody{flex:0 0 0}#popanel.min #pogrip{display:none}
+#popanel.max{border-radius:0}
+#pogrip{position:absolute;right:0;bottom:0;width:20px;height:20px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,#7fb3c4 55%,#7fb3c4 62%,transparent 62%,transparent 75%,#7fb3c4 75%,#7fb3c4 82%,transparent 82%);z-index:3}
+#poshield{position:absolute;inset:0;z-index:2}
 #flash{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:#000a;padding:16px}
 #flash .fc{width:min(440px,100%);border-radius:20px;padding:22px 20px;text-align:center;background:#0b2f3d;border:3px solid var(--line);box-shadow:0 20px 60px #000b}
 #flash.up .fc{border-color:var(--up);background:linear-gradient(#0d3b2e,#0b2f3d)}#flash.down .fc{border-color:var(--down);background:linear-gradient(#3d1420,#0b2f3d)}
@@ -186,7 +197,7 @@ header h1{margin:0;font-size:30px;line-height:1.05}
 #clock{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-size:26px}
 </style>
 <header>
-  <div style="display:flex;align-items:center;gap:14px"><button id="poTop" type="button" hidden title="Open the Pocket Option window">Open Pocket Option</button><div><h1>Pulse signals</h1><div class="small mute"><span id="dot" class="dot"></span><span id="conn">Connecting…</span></div></div></div>
+  <div style="display:flex;align-items:center;gap:14px"><button id="poTop" type="button" hidden title="Open Pocket Option inside Pulse">Open Pocket Option</button><div><h1>Pulse signals</h1><div class="small mute"><span id="dot" class="dot"></span><span id="conn">Connecting…</span></div></div></div>
   <a id="hs" href="#score" title="Scoreboard"></a>
   <div style="text-align:right"><div id="wm" class="wm" aria-label="Window size"><button data-m="mini" title="Small window that stays on top">Mini</button><button data-m="normal" title="Normal size">Normal</button><button data-m="max" title="Fill the screen">Full</button></div><div id="clock">--:--:--</div><div class="small mute" id="tzlabel">UTC+1</div></div>
 </header>
@@ -517,11 +528,18 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
   </div>
   <div class="row"><button id="unlockDay">Unlock signals for today</button><span class="small mute" style="align-self:center">Only if you're sure — the daily loss limit is there to protect you.</span></div>
   <div class="row"><button id="resetLearn">Reset learning</button><span class="small mute" style="align-self:center">Forgets what the app has learned and starts again from the original weights.</span></div>
-  <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poLogin2">Open Pocket Option window</button><button id="poExt" hidden>Open in my browser</button><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
+  <div class="row" id="sessrow" hidden><span class="small mute" style="align-self:center">Pocket Option session:</span><button id="poLogin2">Open Pocket Option</button><button id="poExt" hidden>Open in my browser</button><button id="poDisc">Disconnect</button><button id="ssidForget">Forget session</button></div>
   <p class="small mute" style="margin:10px 0 0">Reaction delay: how long you take to place the trade after a signal. Results are scored from that moment, so they match what you'd really get.</p>
 </details>
 
 <p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.10.0</p>
+<div id="popanel" hidden role="dialog" aria-label="Pocket Option">
+  <div id="pohead" title="Drag to move · double-click to maximise"><span class="mute" aria-hidden="true">⠿</span><b>Pocket Option</b><span id="postat" class="small mute"></span>
+    <button id="poRel" type="button" title="Reload (F5)" aria-label="Reload">⟳</button><button id="poMin" type="button" title="Minimise" aria-label="Minimise">–</button><button id="poMax" type="button" title="Maximise" aria-label="Maximise">□</button><button id="poX" type="button" title="Close (frees its memory)" aria-label="Close">✕</button></div>
+  <div id="pobody"></div>
+  <div id="pogrip" title="Drag to resize" aria-hidden="true"></div>
+  <div id="poshield" hidden></div>
+</div>
 <div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><button id="fok" type="button">Got it</button><div class="fq"><button id="ftook" type="button">I placed this trade</button><div id="fask" hidden><div class="small">Did you really place this trade on Pocket Option?</div><div class="row" style="justify-content:center;gap:10px"><button id="fyes" type="button">Yes, I placed it</button><button id="fno" type="button">No</button></div></div></div></div></div>
 <div id="pnl" class="def" hidden aria-label="Profit and loss today">
   <div id="pnlbar" title="Drag to move"><span class="grip" aria-hidden="true">⋮⋮</span><b id="pnlsum">Today $0.00</b><span id="pnlwl" class="small mute"></span><button id="pnltog" type="button" aria-expanded="false" aria-label="Show details">▴</button></div>
@@ -638,7 +656,50 @@ if(PO&&PO.mobile)document.querySelectorAll('.pconly').forEach(e=>e.hidden=true);
 // one tap to Pocket Option: bottom tab on the phone (opens the Pocket Option app), top-left button on the PC (Pulse's Pocket Option window)
 if(PO&&PO.mobile&&PO.openApp){document.body.classList.add('hasPO');$('tabPO').hidden=false;
   $('tabPO').addEventListener('click',()=>PO.openApp().then(r=>{if(r&&r.opened==='web')toast('The Pocket Option app isn\'t installed, so its website opened instead.')}).catch(()=>toast('Couldn\'t open Pocket Option.')))}
-if(PO&&!PO.mobile&&PO.openLogin){$('poTop').hidden=false;$('poTop').addEventListener('click',()=>PO.openLogin().catch(()=>{}))}
+if(PO&&!PO.mobile&&PO.openLogin){$('poTop').hidden=false;$('poTop').addEventListener('click',()=>{if(PO.panel)popOpen();else PO.openLogin().catch(()=>{})})}
+// ---- PC: Pocket Option opens as a panel INSIDE Pulse. Drag it by its bar, resize from the corner, maximise, minimise
+// or close it (closing frees its memory). Its place and size are remembered. Signal alerts still show on top of it.
+let POP=store.get('popanel',{x:null,y:null,w:null,h:null,max:false,min:false});
+function popSave(){store.set('popanel',POP)}
+function popApply(){
+  const el=$('popanel');el.classList.toggle('max',!!POP.max);el.classList.toggle('min',!!POP.min);
+  $('poMax').textContent=POP.max?'❐':'□';$('poMax').title=POP.max?'Restore':'Maximise';$('poMin').title=POP.min?'Restore':'Minimise';
+  if(POP.max){Object.assign(el.style,{left:'0px',top:'0px',width:innerWidth+'px',height:(POP.min?'auto':innerHeight+'px')});return}
+  const W=innerWidth,H=innerHeight;
+  if(!POP.w){POP.w=Math.round(Math.min(1180,W*0.82));POP.h=Math.round(Math.min(820,H*0.82))}
+  POP.w=Math.max(320,Math.min(W,POP.w));POP.h=Math.max(240,Math.min(H,POP.h));
+  if(POP.x==null){POP.x=Math.round((W-POP.w)/2);POP.y=Math.round((H-POP.h)/2)}
+  POP.x=Math.max(0,Math.min(W-POP.w,POP.x));POP.y=Math.max(0,Math.min(H-110,POP.y));   // its bar and buttons always stay on screen (and clear of the Today panel's usual spot)
+  Object.assign(el.style,{left:POP.x+'px',top:POP.y+'px',width:POP.w+'px',height:POP.min?'auto':POP.h+'px'});
+}
+function popOpen(){
+  if(!PO||!PO.panel)return;
+  const el=$('popanel');el.hidden=false;POP.min=false;
+  if(!$('poview')){const wv=document.createElement('webview');wv.id='poview';wv.setAttribute('partition','persist:pocketoption');wv.setAttribute('src','about:blank');$('pobody').appendChild(wv);$('postat').textContent='Opening…'}
+  popApply();popSave();
+}
+function popClose(){const wv=$('poview');if(wv)wv.remove();$('popanel').hidden=true;$('postat').textContent=''}
+if(PO&&PO.panel){
+  PO.on('po:panel',()=>popOpen());
+  PO.on('po:winStatus',s=>{if(s&&s.state!=='closed')$('postat').textContent=s.state==='loaded'?'':s.msg||''});
+  $('poX').addEventListener('click',popClose);
+  $('poRel').addEventListener('click',()=>{if(PO.panelReload)PO.panelReload().catch(()=>{})});
+  $('poMin').addEventListener('click',()=>{POP.min=!POP.min;popApply();popSave()});
+  $('poMax').addEventListener('click',()=>{POP.max=!POP.max;POP.min=false;popApply();popSave()});
+  const head=$('pohead'),grip=$('pogrip'),shield=$('poshield');let act=null;
+  // while dragging, a see-through cover stops the Pocket Option page from swallowing the mouse
+  const start=(e,kind)=>{if(e.button!==0)return;e.preventDefault();act={kind,id:e.pointerId,sx:e.clientX,sy:e.clientY,x:POP.x,y:POP.y,w:POP.w,h:POP.h,moved:false};shield.hidden=false;try{e.currentTarget.setPointerCapture(e.pointerId)}catch(x){}};
+  head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;start(e,'move');head.style.cursor='grabbing'});
+  grip.addEventListener('pointerdown',e=>start(e,'size'));
+  const move=e=>{if(!act||e.pointerId!==act.id)return;const dx=e.clientX-act.sx,dy=e.clientY-act.sy;if(Math.abs(dx)+Math.abs(dy)>3)act.moved=true;if(!act.moved)return;
+    if(act.kind==='move'){if(POP.max){POP.max=false;act.x=Math.round(e.clientX-act.w/2);act.y=0;act.sx=e.clientX;act.sy=e.clientY}POP.x=act.x+(e.clientX-act.sx);POP.y=act.y+(e.clientY-act.sy)}
+    else{POP.w=act.w+dx;POP.h=act.h+dy}
+    popApply()};
+  const end=e=>{if(!act||e.pointerId!==act.id)return;act=null;shield.hidden=true;head.style.cursor='';popSave()};
+  for(const t of [head,grip]){t.addEventListener('pointermove',move);t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end)}
+  head.addEventListener('dblclick',e=>{if(e.target.closest('button'))return;POP.max=!POP.max;POP.min=false;popApply();popSave()});
+  addEventListener('resize',()=>{if(!$('popanel').hidden)popApply()});
+}
 if(PO&&PO.mobile){const t={mini:'Just the signal card. Keeps the screen on.',normal:'Everything',max:'Hide the phone\'s status bar. Keeps the screen on.'};document.querySelectorAll('#wm button').forEach(b=>b.title=t[b.dataset.m])}
 else if(!PO){$('wm').querySelector('[data-m=mini]').title='Just the signal card';$('wm').querySelector('[data-m=max]').title='Full screen'}
 document.addEventListener('fullscreenchange',()=>{if(!PO&&!document.fullscreenElement&&S.mode==='max')setMode('normal',true)});
@@ -1309,7 +1370,7 @@ if(PO){
     if(!S.follow||S.src!=='po'||!d||d.asset===S.poAsset||pending)return;
     lastPickSwitch=nowT();S.poAsset=d.asset;saveS();renderAssets();startFeed();poNote('Following '+dispName(d.asset)+' — picked in '+d.source+'.');
   });
-  PO.on('po:winStatus',s=>{if(!s)return;if(s.state==='closed'){if(poState!=='live')poNote('Pocket Option window closed. Pulse keeps running.');else renderPO();return}poNote(s.msg,s.state==='error')});
+  PO.on('po:winStatus',s=>{if(!s)return;if(s.state==='closed'){if(poState!=='live')poNote('Pocket Option closed. Pulse keeps running.');else renderPO();return}poNote(s.msg,s.state==='error')});
   if(PO.openExternal){['poExt','poExt2'].forEach(id=>{$(id).hidden=false;$(id).addEventListener('click',()=>{PO.openExternal().catch(()=>{});poNote('Opened Pocket Option in your browser. With the Brave extension installed, your session and pair still reach Pulse.')})})}
   if(PO.openLogin){$('poLogin').hidden=false;['poLogin','poLogin2'].forEach(id=>$(id).addEventListener('click',()=>PO.openLogin().catch(x=>poNote(cleanErr(x),true))))}else $('poLogin2').hidden=true;
   PO.on('po:assets',list=>{poAssets=list.sort((a,b)=>(a.otc-b.otc)||((b.payout||0)-(a.payout||0))||a.label.localeCompare(b.label));if(S.src==='po'){renderAssets();if(S.autoPick)startScan()}});
@@ -1630,7 +1691,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.5';
+let APP_VERSION='2.10.6';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;

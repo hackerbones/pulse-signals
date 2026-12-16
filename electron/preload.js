@@ -1,7 +1,7 @@
 // Gives the page a small, fixed set of Pocket Option and window controls. The page can never read the session back.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = ['po:status', 'po:ticks', 'po:assets', 'po:history', 'po:deals', 'po:captured', 'po:viewAsset', 'po:balance', 'upd:status', 'po:winStatus'];
+const CHANNELS = ['po:status', 'po:ticks', 'po:assets', 'po:history', 'po:deals', 'po:captured', 'po:viewAsset', 'po:balance', 'upd:status', 'po:winStatus', 'po:panel'];
 
 contextBridge.exposeInMainWorld('poBridge', {
   hasSaved: () => ipcRenderer.invoke('po:hasSaved'),
@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('poBridge', {
   requestHistory: (a, s, b) => ipcRenderer.invoke('po:historyReq', String(a || ''), Number(s) || 7200, Number(b) || 0),
   openLogin: () => ipcRenderer.invoke('po:openLogin'),
   openExternal: () => ipcRenderer.invoke('po:openExternal'),
+  panelReload: () => ipcRenderer.invoke('po:panelReload'),
+  panel: true,
   winMode: m => ipcRenderer.invoke('win:mode', String(m || 'normal')),
   winPrefs: p => ipcRenderer.invoke('win:prefs', p && typeof p === 'object' ? { tray: p.tray, autostart: p.autostart } : null),
   showWin: () => ipcRenderer.invoke('win:show'),
