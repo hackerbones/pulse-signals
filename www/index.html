@@ -151,6 +151,7 @@ body.mini #pnl{display:none!important}
 #pnllist{list-style:none;margin:8px 0 0;padding:0;max-height:180px;overflow:auto;font-size:13px}
 #pnllist li{display:flex;gap:6px;padding:4px 0;border-bottom:1px solid #ffffff10}
 #pnllist li span:first-child{color:var(--mute)}#pnllist .a{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pnllist .pdel{min-height:22px;min-width:26px;padding:0 6px;margin-left:auto;font-size:12px;line-height:1;background:transparent;border:1px solid #ffffff22;color:var(--mute)}
 #pnllist .w{color:var(--up)}#pnllist .l{color:var(--down)}#pnllist .tg{color:var(--mute);font-size:11px}
 /* ---- signal flash: impossible to miss */
 #flash{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:#000a;padding:16px}
@@ -161,6 +162,9 @@ body.mini #pnl{display:none!important}
 #flash .fp{font-size:22px;font-weight:700;margin-top:10px}#flash .fm{color:var(--mute);margin-top:6px}
 #flash .ft{font-family:"Space Grotesk",Inter,sans-serif;font-size:26px;font-weight:700;margin-top:12px}
 #flash button{margin-top:16px;min-width:120px}
+#flash #fok{display:block;width:100%;min-height:52px;font-size:18px;font-weight:700;margin-top:18px}
+#flash .fq{margin-top:26px;padding-top:10px;border-top:1px solid #ffffff1c}#flash .fq button{margin-top:8px;min-height:36px;font-size:13px;opacity:.85}
+#flash #fask .small{margin-top:4px;color:var(--ink)}
 @media (prefers-reduced-motion:no-preference){#flash .fc{animation:fpop .25s ease-out}@keyframes fpop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -512,7 +516,7 @@ summary{cursor:pointer;font-weight:600;min-height:28px;font-family:"Space Grotes
 </details>
 
 <p class="small mute" style="margin-top:16px">Prices come from Binance's public trade feed, or from your own Pocket Option session in the Windows and phone apps. OTC pairs are priced by the broker itself, so treat their signals with extra suspicion. Strength is how strongly the indicators agree, not a promised win rate. The scoreboard is the only honest measure. · Pulse Signals v2.10.0</p>
-<div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><div class="row" style="justify-content:center;gap:10px"><button id="ftook" type="button">I took it</button><button id="fok" type="button">Got it</button></div></div></div>
+<div id="flash" hidden role="alertdialog" aria-live="assertive" aria-label="New signal"><div class="fc"><div class="fd" id="fdir"></div><div class="fp" id="fpair"></div><div class="fm" id="fmeta"></div><div class="ft" id="ftime"></div><button id="fok" type="button">Got it</button><div class="fq"><button id="ftook" type="button">I placed this trade</button><div id="fask" hidden><div class="small">Did you really place this trade on Pocket Option?</div><div class="row" style="justify-content:center;gap:10px"><button id="fyes" type="button">Yes, I placed it</button><button id="fno" type="button">No</button></div></div></div></div></div>
 <div id="pnl" class="def" hidden aria-label="Profit and loss today">
   <div id="pnlbar" title="Drag to move"><span class="grip" aria-hidden="true">⋮⋮</span><b id="pnlsum">Today $0.00</b><span id="pnlwl" class="small mute"></span><button id="pnltog" type="button" aria-expanded="false" aria-label="Show details">▴</button></div>
   <div id="pnlbody" hidden>
@@ -1542,7 +1546,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.2';
+let APP_VERSION='2.10.3';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -1619,9 +1623,12 @@ function showFlash(a,t0,te,tx){
   clearInterval(flashTimer);tick();flashTimer=setInterval(tick,200);
   try{$('fok').focus({preventScroll:true})}catch(e){}
 }
-function hideFlash(){clearInterval(flashTimer);flashTimer=null;$('flash').hidden=true}
+function hideFlash(){clearInterval(flashTimer);flashTimer=null;$('flash').hidden=true;flashAsk(false)}
+function flashAsk(on){$('fask').hidden=!on;$('ftook').hidden=!!on}
 $('fok').addEventListener('click',hideFlash);
-$('ftook').addEventListener('click',()=>{hideFlash();if(pending&&!pending.taken)$('took').click()});
+$('ftook').addEventListener('click',()=>{flashAsk(true);try{$('fno').focus({preventScroll:true})}catch(e){}});
+$('fno').addEventListener('click',()=>flashAsk(false));
+$('fyes').addEventListener('click',()=>{hideFlash();if(pending&&!pending.taken)$('took').click()});
 $('flash').addEventListener('click',e=>{if(e.target.id==='flash')hideFlash()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('flash').hidden)hideFlash()});
 function issue(a){
@@ -1734,27 +1741,30 @@ function renderHist(){
 }
 
 // ---- floating profit & loss panel: today's results, logged automatically or by hand
-let PNL=store.get('pnl',{e:[],open:false,pos:null});if(!Array.isArray(PNL.e))PNL.e=[];
+let PNL=store.get('pnl',{e:[],open:false,pos:null});if(!Array.isArray(PNL.e))PNL.e=[];if(!Array.isArray(PNL.gone))PNL.gone=[];
+function pnlDel(x){if(!x)return;if(x.key){PNL.gone.push(x.key);if(PNL.gone.length>400)PNL.gone.splice(0,PNL.gone.length-400)}PNL.e.splice(PNL.e.indexOf(x),1);pnlSave();renderPnl()}
 const pnlDay=t=>new Date(t+S.tz*3600e3).toISOString().slice(0,10);   // same day as the daily loss limit (your chosen time zone)
 const pnlToday=()=>{const k=pnlDay(Date.now());return PNL.e.filter(x=>pnlDay(x.t)===k)};
 const pnlSave=()=>store.set('pnl',PNL);
 function pnlAdd(x){
   if(!x||!['win','loss','tie'].includes(x.res)||!isFinite(x.amt))return;
-  if(x.key&&PNL.e.some(y=>y.key===x.key))return;
+  if(x.key&&(PNL.e.some(y=>y.key===x.key)||PNL.gone.includes(x.key)))return;   // already logged, or you deleted it
   PNL.e.push(x);if(PNL.e.length>600)PNL.e.splice(0,PNL.e.length-600);pnlSave();renderPnl();
 }
 const m2=v=>(v<0?'−$':'+$')+Math.abs(v).toFixed(2);
 function renderPnl(){
   const el=$('pnl');el.hidden=!S.pnlOn;if(!S.pnlOn)return;
-  const T=pnlToday(),sum=T.reduce((q,x)=>q+x.amt,0),w=T.filter(x=>x.res==='win').length,l=T.filter(x=>x.res==='loss').length;
-  const sm=$('pnlsum');sm.textContent='Today '+(T.length?m2(sum):'$0.00');sm.className=sum>0.004?'pos':sum<-0.004?'neg':'';
-  $('pnlwl').textContent=T.length?w+'W '+l+'L'+(w+l?' · '+Math.round(w/(w+l)*100)+'%':''):'no trades yet';
+  const T=pnlToday(),R=T.filter(x=>!x.demo),D=T.filter(x=>x.demo);   // demo trades are shown, but not counted as money
+  const sum=R.reduce((q,x)=>q+x.amt,0),w=R.filter(x=>x.res==='win').length,l=R.filter(x=>x.res==='loss').length;
+  const dsum=D.reduce((q,x)=>q+x.amt,0),dw=D.filter(x=>x.res==='win').length,dl=D.filter(x=>x.res==='loss').length;
+  const sm=$('pnlsum');sm.textContent='Today '+(R.length?m2(sum):'$0.00');sm.className=sum>0.004?'pos':sum<-0.004?'neg':'';
+  $('pnlwl').textContent=(R.length?w+'W '+l+'L'+(w+l?' · '+Math.round(w/(w+l)*100)+'%':''):'no real trades')+(D.length?' · demo '+m2(dsum)+' ('+dw+'W '+dl+'L)':'');
   $('pnlbody').hidden=!PNL.open;$('pnltog').textContent=PNL.open?'▾':'▴';$('pnltog').setAttribute('aria-expanded',PNL.open?'true':'false');
   if(!PNL.open)return;
   if(!$('pnlamt').value)$('pnlamt').value=(PNL.stake>0?PNL.stake:stakeNow()).toFixed(2);
   const pay=payoutOf(curAsset());
-  $('pnlhint').textContent='Your stake. By hand: '+dispName(curAsset())+' at '+pay+'% payout — Won adds stake × '+pay+'%, Lost takes the stake. Trades you mark "I took it" use this stake too.'+(T.some(x=>x.demo)?' Includes demo trades.':'');
-  $('pnllist').innerHTML=T.slice().reverse().slice(0,30).map(x=>`<li><span>${fmt(x.t).slice(0,5)}</span><span class="a">${esc(x.a||'')}</span><span class="${x.res==='win'?'w':x.res==='loss'?'l':''}">${x.res==='tie'?'tie':m2(x.amt)}</span><span class="tg">${x.src==='manual'?'manual':x.src==='est'?'est.':x.demo?'demo':'auto'}</span></li>`).join('')||'<li class="mute">Nothing logged today. Your Pocket Option trades appear here by themselves; use Won / Lost for anything else.</li>';
+  $('pnlhint').textContent='Your stake. By hand: '+dispName(curAsset())+' at '+pay+'% payout — Won adds stake × '+pay+'%, Lost takes the stake. Trades you mark as placed use this stake too.'+(D.length?' Demo trades are listed but left out of the Today total.':'')+' Tap ✕ to remove a wrong entry.';
+  $('pnllist').innerHTML=T.slice().reverse().slice(0,30).map(x=>`<li><span>${fmt(x.t).slice(0,5)}</span><span class="a">${esc(x.a||'')}</span><span class="${x.res==='win'?'w':x.res==='loss'?'l':''}">${x.res==='tie'?'tie':m2(x.amt)}</span><span class="tg">${x.src==='manual'?'manual':x.src==='est'?'est.':x.demo?'demo':'auto'}</span><button class="pdel" type="button" data-i="${PNL.e.indexOf(x)}" aria-label="Remove this entry" title="Remove">✕</button></li>`).join('')||'<li class="mute">Nothing logged today. Your Pocket Option trades appear here by themselves; use Won / Lost for anything else.</li>';
 }
 function pnlManual(res){
   const st=Math.max(0,+$('pnlamt').value||0);if(!st){$('pnlamt').focus();return}
@@ -1764,8 +1774,9 @@ function pnlManual(res){
 $('pnlamt').addEventListener('change',e=>{const v=+e.target.value;if(v>0){PNL.stake=v;pnlSave()}});
 $('pnlwin').addEventListener('click',()=>pnlManual('win'));
 $('pnlloss').addEventListener('click',()=>pnlManual('loss'));
-$('pnlundo').addEventListener('click',()=>{const k=pnlDay(Date.now());for(let i=PNL.e.length-1;i>=0;i--){if(pnlDay(PNL.e[i].t)===k){PNL.e.splice(i,1);break}}pnlSave();renderPnl()});
-$('pnlclear').addEventListener('click',()=>{if(!confirm('Clear everything logged today?'))return;const k=pnlDay(Date.now());PNL.e=PNL.e.filter(x=>pnlDay(x.t)!==k);pnlSave();renderPnl()});
+$('pnlundo').addEventListener('click',()=>{const k=pnlDay(Date.now());for(let i=PNL.e.length-1;i>=0;i--){if(pnlDay(PNL.e[i].t)===k){pnlDel(PNL.e[i]);return}}});
+$('pnlclear').addEventListener('click',()=>{if(!confirm('Clear everything logged today?'))return;const k=pnlDay(Date.now());for(const x of PNL.e.filter(x=>pnlDay(x.t)===k))pnlDel(x)});
+$('pnllist').addEventListener('click',e=>{const b=e.target.closest('.pdel');if(!b)return;e.stopPropagation();pnlDel(PNL.e[+b.dataset.i])});
 $('pnltog').addEventListener('click',e=>{e.stopPropagation();PNL.open=!PNL.open;pnlSave();renderPnl();pnlClamp()});
 // Windows app: tray and start-with-Windows
 if(PO&&PO.winPrefs){
