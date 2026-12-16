@@ -53,9 +53,11 @@ jobs:
           KS: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           if [ -n "$KS" ]; then
-            for d in "$HOME/.android" "${ANDROID_USER_HOME:-}" "${ANDROID_PREFS_ROOT:+$ANDROID_PREFS_ROOT/.android}"; do
-              [ -n "$d" ] || continue; mkdir -p "$d"; printf '%s' "$KS" | tr -d ' \r\n' | base64 -d > "$d/debug.keystore"
-            done
+            printf '%s' "$KS" | tr -d ' \r\n' | base64 -d > android/app/pulse.keystore
+            echo "Key file fingerprint:"
+            keytool -list -v -keystore android/app/pulse.keystore -storepass android -alias androiddebugkey | grep -i "SHA256:"
+            sed -i '0,/^android {/s//android {\n    signingConfigs {\n        debug {\n            storeFile file("pulse.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }/' android/app/build.gradle
+            sed -n '1,20p' android/app/build.gradle
             echo "Pulse signing key installed"
           else
             echo "::warning::The ANDROID_KEYSTORE secret is not set, so this APK gets a temporary key and can't update over the installed app."
