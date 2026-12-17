@@ -79,8 +79,44 @@ ipcMain.on('po:frame', (e, d) => {
   else if (d.startsWith('42["changeSymbol"')) { try { viewAsset(JSON.parse(d.slice(2))[1].asset, 'the Pocket Option panel'); } catch (err) {} }
 });
 ipcMain.handle('po:openExternal', () => shell.openExternal('https://pocketoption.com/en/cabinet/'));
-// "Open Pocket Option": bring Pulse to the front and open the panel inside it.
-ipcMain.handle('po:openLogin', async () => { showWin(); send('po:panel', 'open'); });
+// "Open Pocket Option": if it's popped out into its own window, bring that forward; otherwise open the panel inside Pulse.
+let poWin = null;   // Pocket Option popped out of Pulse into its own window
+const poWinAlive = () => poWin && !poWin.isDestroyed();
+ipcMain.handle('po:openLogin', async () => {
+  if (poWinAlive()) { if (poWin.isMinimized()) poWin.restore(); poWin.show(); poWin.focus(); return; }
+  showWin(); send('po:panel', 'open');
+});
+// Pop the panel out of Pulse into a normal window you can move anywhere, resize and maximise. Same saved login.
+ipcMain.handle('po:popout', async (_e, b) => {
+  const num = (v, d) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : d);
+  b = b && typeof b === 'object' ? b : {};
+  const last = prefs.poBounds || {};
+  const w = Math.max(480, Math.min(4000, num(b.w, last.width || 1180))), h = Math.max(360, Math.min(3000, num(b.h, last.height || 820)));
+  const at = Number.isFinite(Number(b.x)) && Number.isFinite(Number(b.y)) ? { x: num(b.x, 0), y: num(b.y, 0) } : (last.x != null ? { x: last.x, y: last.y } : {});
+  if (poWinAlive()) { poWin.focus(); return; }
+  poWin = new BrowserWindow(Object.assign({
+    width: w, height: h, minWidth: 480, minHeight: 360, title: 'Pocket Option — Pulse', backgroundColor: '#06222e', autoHideMenuBar: false,
+    icon: path.join(__dirname, '..', 'www', 'icon-512.png'),
+    webPreferences: { partition: PO_PART, preload: path.join(__dirname, 'po-window.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  }, at));
+  const pw = poWin, wc = pw.webContents;
+  try {
+    pw.setMenu(Menu.buildFromTemplate([
+      { label: '⇲ Put back in Pulse', click: () => dockBack() },
+      { label: '⟳ Reload', accelerator: 'F5', click: () => { if (!wc.isDestroyed()) wc.reload(); } }
+    ]));
+  } catch (err) { /* menu is optional */ }
+  pw.on('page-title-updated', ev => ev.preventDefault());
+  const keep = () => { if (!pw.isDestroyed() && !pw.isMinimized() && !pw.isMaximized()) { prefs.poBounds = pw.getBounds(); savePrefs(); } };
+  pw.on('resize', keep); pw.on('move', keep);
+  pw.on('closed', () => { if (poWin === pw) poWin = null; });
+  setupPanel(wc);
+});
+function dockBack() {
+  if (poWinAlive()) { const pw = poWin; poWin = null; pw.close(); }
+  showWin(); send('po:panel', 'open');
+}
+ipcMain.handle('po:dock', () => dockBack());
 
 // The page asks to attach a panel: lock it down (Pocket Option only, its own saved login, no Node, our small script).
 function guardWebview(e, wp, params) {
