@@ -402,6 +402,9 @@ canvas{width:100%;height:200px;display:block;margin-top:12px}
   <h2 style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">What's winning <label class="small" style="display:flex;align-items:center;gap:6px;font-family:Inter,sans-serif;font-weight:400"><input type="checkbox" id="winNoOtc"> Hide OTC</label></h2>
   <div class="scroll"><table id="win" class="stack"><thead><tr><th>Pair</th><th>Expiry</th><th>Strategy</th><th>Wins</th><th>Calls</th><th>vs break-even</th><th></th></tr></thead><tbody></tbody></table></div>
   <div class="small mute" id="winnote"></div>
+  <h2 style="margin-top:14px">Night vs day <span class="small mute">· strength 60+ · real-market pairs</span></h2>
+  <div class="scroll"><table id="nightTbl" class="stack"><thead><tr><th>Expiry</th><th>Day wins</th><th>Night wins</th><th>Difference</th></tr></thead><tbody></tbody></table></div>
+  <div class="small mute" id="nightnote"></div>
   <h2 style="margin-top:14px">Best hours to trade <span class="small mute" id="hrsub"></span></h2>
   <div id="hours" class="hours"></div>
   <div class="small mute" id="hrnote"></div>
@@ -738,9 +741,12 @@ $('autoThr').addEventListener('change',e=>{S.autoThr=e.target.checked;$('thr').d
 // ---- automatic strength: practice calls at every strength, then pick the lowest level that really beats break-even
 let shadows=[],lastShadow=0,AT={t:55,state:'learning',n:0};
 const thrNow=()=>S.autoThr?AT.t:S.thr;
+// Night = 21:00–07:00 UTC (00:00–10:00 Tanzania time): London and New York are both shut, so moves are small and noisy.
+// Night practice is still recorded, but kept out of learning, proof and "What's winning" — it only shows in "Night vs day".
+const nightT=t=>{const h=new Date(t).getUTCHours();return h>=21||h<7};
 // Many strategy × expiry × strength combinations are tested, so "proven" needs a much stricter luck check than one test would.
 const PROOF_Z=3,PROOF_N=30;
-let srvMap=null,srvPool=null,srvAt=0,srvTotal=null;   // shared results from the sync server (see fetchSummary)
+let srvMap=null,srvPool=null,srvAt=0,srvTotal=null,srvNV=null;   // shared results from the sync server (see fetchSummary)
 // Fewer strength levels to test (5 instead of 12), so fewer chances for luck to look like an edge.
 const LEVELS=[40,50,60,70,80];
 // Two-step proof: once a combination looks promising it is "flagged", then it must prove itself on NEW results only.
@@ -834,9 +840,9 @@ function stratScores(a){
   return{mom:mk(a.score),rev:mk(rv*1.4),brk:mk(bk),sup:mk(sp)};
 }
 const gatesOn=()=>S.confirm||S.cond;
-function shFor(asset,H,st){
+function shFor(asset,H,st,withNight){
   const lt=useLearned(H)?'L':'F';
-  return(stats.sh||[]).filter(x=>x.H===H&&(!asset||x.a===asset)&&(x.st||'mom')===st&&(st!=='mom'||(x.m||'F')===lt)&&(!gatesOn()||x.g!==0));
+  return(stats.sh||[]).filter(x=>(withNight||!nightT(x.t))&&x.H===H&&(!asset||x.a===asset)&&(x.st||'mom')===st&&(st!=='mom'||(x.m||'F')===lt)&&(!gatesOn()||x.g!==0));
 }
 function edgeOf(d,payout,key,srv){
   const be=1/(1+payout/100);let best=null;
@@ -888,7 +894,7 @@ function provenOK(){
 }
 const hourOf=t=>new Date(t+S.tz*3600e3).getUTCHours();
 function hourStats(){
-  let d=shFor(null,S.H,chooseStrat(curAsset(),S.H)).filter(x=>x.t);
+  let d=shFor(null,S.H,chooseStrat(curAsset(),S.H),true).filter(x=>x.t);
   const mine=d.filter(x=>x.a===curAsset());if(mine.length>=150)d=mine;
   const hs=Array.from({length:24},()=>({w:0,n:0}));
   for(const x of d){const k=hourOf(x.t);hs[k].n++;hs[k].w+=x.r}
@@ -948,7 +954,7 @@ const focusHold={};
 $('winNoOtc').checked=!!S.noOtc;$('winNoOtc').addEventListener('change',e=>setNoOtc(e.target.checked));
 function renderWinning(){
   const groups=new Map();
-  for(const x of stats.sh||[]){if(gatesOn()&&x.g===0)continue;if(S.noOtc&&isOtcAsset(x.a))continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom')+((x.st||'mom')==='mom'&&x.m==='L'?'L':'');let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(x)}
+  for(const x of stats.sh||[]){if(nightT(x.t)||(gatesOn()&&x.g===0))continue;if(S.noOtc&&isOtcAsset(x.a))continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom')+((x.st||'mom')==='mom'&&x.m==='L'?'L':'');let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(x)}
   const rows=[];
   if(srvMap)for(const k of srvMap.keys()){const [a,H,st,lt,lv]=k.split('|');if(+lv!==LEVELS[0]||(S.noOtc&&isOtcAsset(a)))continue;const gk=a+'|'+H+'|'+st+lt;if(!groups.has(gk))groups.set(gk,[])}
   for(const [k,d] of groups){const [a,H,st0]=k.split('|'),st=st0.replace(/L$/,''),lrn=st0.endsWith('L'),srv=srvFn(a,+H,st,lrn),s0=srv?srv(LEVELS[0]):null;
@@ -977,6 +983,23 @@ $('win').addEventListener('click',e=>{const b=e.target.closest('button[data-a]')
   if(S.src==='po')S.poAsset=a;else S.asset=a;S.H=H;S.strat='auto';$('strat').value='auto';saveS();drawChips();renderAssets();startFeed();computeAT();renderScan();
   if(TABBED)setTab('sig');else $('sigpanel').scrollIntoView({behavior:'smooth',block:'start'})});
 setInterval(()=>{try{renderWinning()}catch(e){}},5000);
+// ---- Night vs day: night practice is kept out of everything else, so this is the only place it shows
+const NV_LVL=60;
+function nightDay(){
+  const loc=new Map();
+  for(const x of stats.sh||[]){if(x.s<NV_LVL||isOtcAsset(x.a))continue;const k=x.H+'|'+(nightT(x.t)?1:0);let v=loc.get(k);if(!v)loc.set(k,v=[0,0]);v[0]++;v[1]+=x.r}
+  const pick=(H,nt)=>{const a=loc.get(H+'|'+nt)||[0,0],b=srvNV&&srvNV.get(H+'|'+nt)||[0,0];return b[0]>a[0]?b:a};
+  return testHs().map(H=>({H,d:pick(H,0),n:pick(H,1)}));
+}
+function renderNight(){
+  const rows=nightDay(),pc=v=>v[0]?(v[1]/v[0]*100).toFixed(1)+'%':'—',cell=v=>v[0]?pc(v)+' <span class="mute">('+v[0].toLocaleString()+')</span>':'<span class="mute">no data</span>';
+  $('nightTbl').tBodies[0].innerHTML=rows.map(r=>{const ok=r.d[0]>=100&&r.n[0]>=100,diff=ok?(r.n[1]/r.n[0]-r.d[1]/r.d[0])*100:null;
+    return`<tr><td>${expLabel(r.H)}</td><td>${cell(r.d)}</td><td>${cell(r.n)}</td><td class="${diff==null?'mute':diff>=0?'pos':'neg'}">${diff==null?'needs 100+ each':(diff>=0?'+':'')+diff.toFixed(1)+' pts'}</td></tr>`}).join('');
+  const ready=rows.filter(r=>r.d[0]>=300&&r.n[0]>=300),worse=ready.filter(r=>r.n[1]/r.n[0]<r.d[1]/r.d[0]);
+  $('nightnote').textContent='Night = 00:00–10:00 your time (21:00–07:00 UTC), when London and New York are shut. Night practice still runs but does not count towards learning or "What\'s winning". '
+    +(ready.length<rows.length?'Give it a week or two to compare fairly.':worse.length===ready.length?'Night is weaker on every expiry, so it can be switched off completely.':'Night is not weaker on every expiry. Keep comparing before switching it off.');
+}
+setInterval(()=>{try{renderNight()}catch(e){}},15000);setTimeout(()=>{try{renderNight()}catch(e){}},1500);
 let lastScanKey='';
 setInterval(()=>{try{if(!S.autoPick)return;const k=candidates().join(',');if(k!==lastScanKey){lastScanKey=k;startScan();renderScan()}}catch(e){}},5*60e3);
 // one practice result per pair, expiry, strategy and time slot (a slot is half the expiry, at least 5s),
@@ -1059,7 +1082,7 @@ async function replay(asset,buf,label){
       if(a.ready){
         const te=t+S.delay*1000,tx=te+H*1000,en=priceAt(buf,te),ex=priceAt(buf,tx),lt=lastTimeAt(buf,tx);
         if(en!=null&&ex!=null&&ex!==en&&lt!=null&&lt>=tx-3000){
-          learn(a.f,ex>en?1:0,H);const ss=stratScores(a);
+          if(!nightT(te))learn(a.f,ex>en?1:0,H);const ss=stratScores(a);
           for(const st in ss)addSh({st,s:ss[st].strength,H,a:asset,m:st==='mom'?a.m:undefined,g:gateOf(Object.assign({},a,{dir:ss[st].dir,st}))?0:1,t:te,h:1,r:resolve(ss[st].dir,en,ex)==='win'?1:0});
           n++;
         }
@@ -1127,7 +1150,7 @@ function practice(list,buf,asset,now,hold,noNew){
       const lastT=buf.length?buf[buf.length-1].t:0;
       if(lastT<x.tx-3000)continue;
       const ex=priceAt(buf,x.tx);if(ex===x.entry)continue;
-      learn(x.f,ex>x.entry?1:0,x.H);stats.sh=stats.sh||[];
+      if(!nightT(x.te))learn(x.f,ex>x.entry?1:0,x.H);stats.sh=stats.sh||[];
       lastLiveT=Date.now();
       for(const st in x.picks){const q=x.picks[st];addSh({st,s:q.s,H:x.H,a:x.a,m:st==='mom'?x.m:undefined,g:q.g,t:x.te,r:resolve(q.dir,x.entry,ex)==='win'?1:0})}
       trimSh();changed=true;
@@ -1166,13 +1189,13 @@ function partnerPairs(){
   return{out,who};
 }
 // London and New York are both shut 21:00–07:00 UTC (00:00–10:00 your time): fewer pairs then, more in busy hours.
-const quietHours=()=>{const h=new Date().getUTCHours();return h>=21||h<7};
+const quietHours=()=>nightT(Date.now());
 function scanLimit(){if(S.src!=='po')return 99;const ph=!!(PO&&PO.mobile);return quietHours()?(ph?4:6):(ph?10:15)}
 // Focus: pairs not tried much yet, or with a combination that could still be above break-even, come first;
 // pairs whose every combination is clearly losing (even allowing for luck) go to the back.
 function focusScores(pool){
   const agg=new Map();
-  for(const x of stats.sh||[]){if(x.s<LEVELS[0])continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom');let v=agg.get(k);if(!v)agg.set(k,v=[0,0]);v[0]++;v[1]+=x.r}
+  for(const x of stats.sh||[]){if(x.s<LEVELS[0]||nightT(x.t))continue;const k=x.a+'|'+x.H+'|'+(x.st||'mom');let v=agg.get(k);if(!v)agg.set(k,v=[0,0]);v[0]++;v[1]+=x.r}
   if(srvMap)for(const [k,v] of srvMap){const [a,H,st,lt,lv]=k.split('|');if(+lv!==LEVELS[0]||lt)continue;const kk=a+'|'+H+'|'+st,n=v[0]+v[2],w=v[1]+v[3],o=agg.get(kk);if(!o||n>o[0])agg.set(kk,[n,w])}
   const out=new Map();
   for(const a of pool){
@@ -1712,7 +1735,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.8';
+let APP_VERSION='2.11.0';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
@@ -2001,13 +2024,17 @@ function unpackRec(o){if(!o||typeof o!=='object'||typeof o.a!=='string'||!(o.H>0
 function syncInfo(){return{n:SY.dev.split('-')[0],v:APP_VERSION,a:dispName(curAsset()),H:S.H,auto:!!S.auto,live:gotAny?1:0,sh:(stats.sh||[]).length,ap:S.autoPick?1:0,src:S.src,w:[curAsset(),...scanKeys()].slice(0,16),pt:lastLiveT||undefined}}
 // totals of ALL shared practice results (server side), refreshed every 5 minutes
 async function fetchSummary(code){
-  try{const r=await sbRpc('sync_summary',{p_code:code});if(code!==SY.code)return;applySummary(r)}catch(e){}
+  let r=null;
+  try{r=await sbRpc('sync_summary2',{p_code:code})}catch(e){try{r=await sbRpc('sync_summary',{p_code:code})}catch(e2){}}
+  if(r&&code===SY.code)applySummary(r);
 }
 function applySummary(r){
-    const m=new Map(),pool=new Map();
-    for(const row of r.rows||[]){const [a,h,st,lt,g,lvl,n,w]=row;
+    const m=new Map(),pool=new Map(),nv=new Map();
+    for(const row of r.rows||[]){const [a,h,st,lt,g,lvl,n,w,nt]=row;
+      if(+lvl===NV_LVL&&!isOtcAsset(a)&&nt!=null){const k=h+'|'+(nt?1:0);let v=nv.get(k);if(!v)nv.set(k,v=[0,0]);v[0]+=n;v[1]+=w}
+      if(nt)continue;   // night results: only in "Night vs day"
       for(const [M,k] of [[m,a+'|'+h+'|'+st+'|'+lt+'|'+lvl],[pool,'*|'+h+'|'+st+'|'+lt+'|'+lvl]]){let v=M.get(k);if(!v)M.set(k,v=[0,0,0,0]);v[g?2:0]+=n;v[g?3:1]+=w}}
-    srvMap=m;srvPool=pool;srvAt=Date.now();srvTotal=r.total;stratCache.clear();computeAT();renderWinning();if(TABBED&&curTab==='pairs')renderPairs();
+    srvMap=m;srvPool=pool;srvNV=nv.size?nv:null;srvAt=Date.now();srvTotal=r.total;stratCache.clear();computeAT();renderWinning();if(TABBED&&curTab==='pairs')renderPairs();
 }
 function srvFn(asset,H,st,learned){
   if(!srvMap||!SY.code)return null;
@@ -2058,7 +2085,7 @@ function renderSync(){
     const idle=i.pt&&age<3*60e3&&now-i.pt>20*60e3;
     return'Linked <b>'+esc(i.n||'device')+'</b>: '+(age<3*60e3?(idle?'<span class="loss">online but not practising for '+agoTxt(now-i.pt).replace(' ago','')+'</span>':'<span class="win">online</span>'):(age>20*60e3&&/^PC/.test(d.d)?'<span class="loss">⚠ last seen '+agoTxt(age)+' — it may be asleep or offline</span>':'last seen '+agoTxt(age)))+(i.a?' · '+esc(i.a)+(i.H?' '+esc(expLabel(i.H)):''):'')+' · Auto signals '+(i.auto?'on':'off')+(i.sh!=null?' · '+(+i.sh).toLocaleString()+' practice calls':'')}).join('<br>');
 }
-function syncStart(code){syncGen++;srvMap=null;srvPool=null;srvAt=0;SY.code=code;setTimeout(pushWatchdog,0);SY.cur=0;SY.got=0;SY.err='';SY.last=0;(stats.sh||[]).forEach(x=>{delete x.y});store.set('sync',SY);saveStats();renderSync();syncNow()}
+function syncStart(code){syncGen++;srvMap=null;srvPool=null;srvNV=null;srvAt=0;SY.code=code;setTimeout(pushWatchdog,0);SY.cur=0;SY.got=0;SY.err='';SY.last=0;(stats.sh||[]).forEach(x=>{delete x.y});store.set('sync',SY);saveStats();renderSync();syncNow()}
 $('syncNew').addEventListener('click',()=>{if(!confirm('Create a new sync code on this device?\n\nIf your other device already shows a sync code, tap Cancel and type that code into the box here instead. Both devices must use the same code.'))return;syncStart(randCode(24))});
 $('syncJoin').addEventListener('click',()=>{const c=normCode($('syncIn').value);
   if(c.length<24){$('syncstat').innerHTML='<span class="loss">That code looks too short. It has 24 letters and numbers, like ABCD-EFGH-…</span>';return}
