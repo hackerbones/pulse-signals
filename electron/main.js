@@ -107,7 +107,8 @@ ipcMain.handle('po:popout', async (_e, b) => {
     ]));
   } catch (err) { /* menu is optional */ }
   pw.on('page-title-updated', ev => ev.preventDefault());
-  const keep = () => { if (!pw.isDestroyed() && !pw.isMinimized() && !pw.isMaximized()) { prefs.poBounds = pw.getBounds(); savePrefs(); } };
+  let keepT = null;   // save where it is a moment after you stop moving it (not on every pixel)
+  const keep = () => { clearTimeout(keepT); keepT = setTimeout(() => { if (!pw.isDestroyed() && !pw.isMinimized() && !pw.isMaximized()) { prefs.poBounds = pw.getBounds(); savePrefs(); } }, 400); };
   pw.on('resize', keep); pw.on('move', keep);
   pw.on('closed', () => { if (poWin === pw) poWin = null; });
   setupPanel(wc);

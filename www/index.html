@@ -700,15 +700,24 @@ if(PO&&PO.panel){
   const start=(e,kind)=>{if(e.button!==0)return;e.preventDefault();act={kind,id:e.pointerId,sx:e.clientX,sy:e.clientY,x:POP.x,y:POP.y,w:POP.w,h:POP.h,moved:false,ox:e.clientX-POP.x,oy:e.clientY-POP.y,out:false};shield.hidden=false;try{e.currentTarget.setPointerCapture(e.pointerId)}catch(x){}};
   head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;start(e,'move');head.style.cursor='grabbing'});
   grip.addEventListener('pointerdown',e=>start(e,'size'));
-  const move=e=>{if(!act||e.pointerId!==act.id)return;const dx=e.clientX-act.sx,dy=e.clientY-act.sy;if(Math.abs(dx)+Math.abs(dy)>3)act.moved=true;if(!act.moved)return;
+  const move=e=>{if(!act||e.pointerId!==act.id)return;if(e.buttons===0){cancel();return}const dx=e.clientX-act.sx,dy=e.clientY-act.sy;if(Math.abs(dx)+Math.abs(dy)>3)act.moved=true;if(!act.moved)return;
     if(act.kind==='move'&&PO.popout){const o=outside(e);if(o!==act.out){act.out=o;$('postat').textContent=o?'Let go to pop it out into its own window':''}}
     if(act.kind==='move'){if(POP.max){POP.max=false;act.x=Math.round(e.clientX-act.w/2);act.y=0;act.sx=e.clientX;act.sy=e.clientY}POP.x=act.x+(e.clientX-act.sx);POP.y=act.y+(e.clientY-act.sy)}
     else{POP.w=act.w+dx;POP.h=act.h+dy}
     popApply()};
-  const end=e=>{if(!act||e.pointerId!==act.id)return;const a=act;act=null;shield.hidden=true;head.style.cursor='';popSave();
+  const end=e=>{if(!act||(e&&e.pointerId!=null&&e.pointerId!==act.id))return;const a=act;act=null;shield.hidden=true;head.style.cursor='';if($('postat').textContent.startsWith('Let go'))$('postat').textContent='';popSave();
     // dragged the bar outside Pulse: it becomes its own window right where you let go
-    if(a.kind==='move'&&a.moved&&PO.popout&&e.type==='pointerup'&&outside(e))popOut(Math.round(e.screenX-a.ox),Math.round(e.screenY-a.oy))};
-  for(const t of [head,grip]){t.addEventListener('pointermove',move);t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end)}
+    if(e&&a.kind==='move'&&a.moved&&PO.popout&&e.type==='pointerup'&&outside(e))popOut(Math.round(e.screenX-a.ox),Math.round(e.screenY-a.oy))};
+  // Never leave the drag cover stuck over the page: the mouse can be released over Pocket Option itself (it then
+  // never tells Pulse), so a drag also ends when capture is lost, the button is found up, Pulse loses focus,
+  // or you click the cover. Esc ends it too.
+  const cancel=()=>{if(act)end(null)};
+  for(const t of [head,grip]){t.addEventListener('pointermove',move);t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end);t.addEventListener('lostpointercapture',e=>{if(act&&e.pointerId===act.id)end(null)})}
+  addEventListener('pointerup',e=>{if(act)end(e)},true);
+  addEventListener('pointermove',e=>{if(act&&e.buttons===0)cancel()},true);
+  addEventListener('blur',cancel);document.addEventListener('visibilitychange',cancel);
+  addEventListener('keydown',e=>{if(e.key==='Escape')cancel()});
+  shield.addEventListener('pointerdown',cancel);
   head.addEventListener('dblclick',e=>{if(e.target.closest('button'))return;POP.max=!POP.max;POP.min=false;popApply();popSave()});
   addEventListener('resize',()=>{if(!$('popanel').hidden)popApply()});
 }
@@ -1703,7 +1712,7 @@ $('csvDl').addEventListener('click',()=>{
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('csvnote').textContent='Saved pulse-journal-'+dayKey()+'.csv (if nothing downloads here, use Copy).';
 });
 $('csvCp').addEventListener('click',()=>{navigator.clipboard.writeText(journalCSV()).then(()=>$('csvnote').textContent='Copied — paste it into Excel or Google Sheets.',()=>$('csvnote').textContent='Copy was blocked here; use Download CSV.')});
-let APP_VERSION='2.10.7';
+let APP_VERSION='2.10.8';
 function newerThan(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false}
 const REL='https://github.com/hackerbones/pulse-signals/releases/latest';
 let updInfo=null;
